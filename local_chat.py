@@ -5,7 +5,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 URL = "http://127.0.0.1:11434/v1/chat/completions"
-MODEL = "qwen3:4b"
+MODEL = "qwen3.5:4b"
 
 
 def chat(messages, tools=None):

@@ -36,7 +36,7 @@ TOOL = {
 
 
 def main():
-    question = "请调用工具计算 5 V 加在 1000 Ω 电阻上的电流，用 mA 回答。/no_think"
+    question = "请调用工具计算 12 V 加在 2200 Ω 电阻上的电流，用 mA 回答。/no_think"
     messages = [
         {"role": "system", "content": "收到工具结果后，写出从 A 到 mA 的换算等式。必须标注单位。"},
         {"role": "user", "content": question},

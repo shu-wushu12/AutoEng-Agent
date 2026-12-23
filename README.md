@@ -8,7 +8,7 @@
 
 ```powershell
 python -m venv .venv
-ollama pull qwen3:4b
+ollama pull qwen3.5:4b
 ollama list
 .\.venv\Scripts\python.exe local_chat.py
 .\.venv\Scripts\python.exe tool_demo.py
@@ -22,9 +22,9 @@ ollama list
 
 | 阶段 | 预期结果 |
 | --- | --- |
-| 模型请求 | `current_amps`，电压 5 V，电阻 1000 Ω |
-| Python 计算结果 | 0.005 A |
-| 模型回答 | 5 mA，措辞可能变化 |
+| 模型请求 | `current_amps`，电压 12 V，电阻 2200 Ω |
+| Python 计算结果 | 约 0.00545455 A |
+| 模型回答 | 约 5.45 mA，措辞和保留位数可能变化 |
 
 模型只看到工具说明。程序检查函数名，把 JSON 参数交给本地函数，再用 `tool_call_id` 将计算结果与请求配对。第二次请求带上完整对话，模型据此组织答案。
 
