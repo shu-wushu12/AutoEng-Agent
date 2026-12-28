@@ -26,8 +26,8 @@ def main():
 
 
 if __name__ == "__main__":
-    # Windows 管道可能使用无法表示中文的本地编码。只调整 CLI 的重定向输出。
-    for stream in (sys.stdout, sys.stderr):
+    # 管道和文件统一使用 UTF-8，交互式终端保留原有编码。
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
         if not stream.isatty():
             stream.reconfigure(encoding="utf-8")
     main()

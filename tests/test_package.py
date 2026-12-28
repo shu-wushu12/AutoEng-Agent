@@ -29,3 +29,25 @@ def test_package_runs_outside_repository(tmp_path):
     )
     assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
     assert "工程问题" in result.stdout.decode("utf-8")
+
+
+def test_cli_utf8_pipes(tmp_path):
+    # 模拟非 UTF-8 的系统默认编码，用回显替代模型，检查输入和输出。
+    script = """
+import runpy
+import sys
+import autoeng_agent
+
+autoeng_agent.run_agent = lambda question, settings: question
+for stream in (sys.stdin, sys.stdout, sys.stderr):
+    stream.reconfigure(encoding="ascii")
+runpy.run_module("autoeng_agent", run_name="__main__")
+"""
+    question = "电阻 2200 Ω，求电流"
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", script],
+        cwd=tmp_path, input=(question + "\r\n").encode("utf-8"),
+        capture_output=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
+    assert f"助手回答 {question}" in result.stdout.decode("utf-8")

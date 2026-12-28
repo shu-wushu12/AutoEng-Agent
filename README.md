@@ -10,7 +10,9 @@
 
 ## 安装发布版
 
-从 [GitHub Releases](https://github.com/shu-wushu12/AutoEng-Agent/releases) 下载 Wheel，在下载目录中打开 PowerShell。先安装 Python 3.12 和 Ollama。
+先安装 Python 3.12 和 Ollama，从 [GitHub Releases](https://github.com/shu-wushu12/AutoEng-Agent/releases) 下载 Wheel。在下载目录中按系统选择命令。
+
+**Windows（PowerShell）**
 
 ```powershell
 python -m venv .venv
@@ -19,24 +21,45 @@ ollama pull qwen3.5:4b
 .\.venv\Scripts\python.exe -m autoeng_agent
 ```
 
+**Linux（Bash）**
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install ./autoeng_agent-0.1.0-py3-none-any.whl
+ollama pull qwen3.5:4b
+.venv/bin/python -m autoeng_agent
+```
+
 ## 从源码开发
 
-需要修改代码或运行教学示例时，先克隆仓库。
+需要修改代码或运行教学示例时，先克隆仓库。两个平台都需要 Python 3.12。离线测试无需 Ollama，实际问答前请启动 Ollama 服务并拉取模型。
+
+**Windows（PowerShell）**
 
 ```powershell
 git clone https://github.com/shu-wushu12/AutoEng-Agent.git
 Set-Location AutoEng-Agent
-```
-
-准备 Python 3.12 和 Ollama，在项目根目录打开 PowerShell。首次安装和拉取模型通常需要联网，运行示例无需云端 API 密钥。
-
-```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
 ollama pull qwen3.5:4b
 ollama list
 .\.venv\Scripts\python.exe -m autoeng_agent
 ```
+
+**Linux（Bash）**
+
+```bash
+git clone https://github.com/shu-wushu12/AutoEng-Agent.git
+cd AutoEng-Agent
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m pytest -q
+ollama pull qwen3.5:4b
+.venv/bin/python -m autoeng_agent
+```
+
+下文示例使用 PowerShell。Linux 下将 `.\.venv\Scripts\python.exe` 换成 `.venv/bin/python` 即可运行相同的 Python 命令。当前源码的命令行入口使用 UTF-8 读写管道和重定向文件，请确保上游程序也输出 UTF-8。
 
 从 Day 2 升级时请在原虚拟环境执行一次安装命令。之后运行最后一行即可。只需运行程序时可用 `pip install -e .` 省去测试依赖。旧的根目录脚本已迁移，示例保留在 [examples](examples)。
 
