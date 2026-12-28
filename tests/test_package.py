@@ -23,7 +23,9 @@ def test_cli_reads_question(capsys):
 
 def test_package_runs_outside_repository(tmp_path):
     # -I 忽略当前目录和 PYTHONPATH，检查虚拟环境中的安装是否生效。
-    subprocess.run(
+    result = subprocess.run(
         [sys.executable, "-I", "-m", "autoeng_agent"],
-        cwd=tmp_path, input=b"\n", capture_output=True, check=True, timeout=10,
+        cwd=tmp_path, input=b"\n", capture_output=True, timeout=10,
     )
+    assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
+    assert "工程问题" in result.stdout.decode("utf-8")

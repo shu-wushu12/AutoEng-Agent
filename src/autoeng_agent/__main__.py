@@ -1,6 +1,7 @@
 """通过 python -m autoeng_agent 启动一次工程问答。"""
 
 import logging
+import sys
 
 from . import load_settings, run_agent
 from .exceptions import AutoEngError
@@ -25,4 +26,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # Windows 管道可能使用无法表示中文的本地编码。只调整 CLI 的重定向输出。
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
     main()
