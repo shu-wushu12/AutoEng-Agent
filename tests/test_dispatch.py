@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from multi_tool_demo import dispatch
+from autoeng_agent.exceptions import ToolArgumentError, ToolNotFoundError
+from autoeng_agent.tools.registry import dispatch
 
 
 def test_dispatch_power():
@@ -32,17 +33,17 @@ def test_dispatch_resistance():
 
 
 def test_dispatch_rejects_unknown_tool():
-    with pytest.raises(ValueError, match="未知工具"):
+    with pytest.raises(ToolNotFoundError, match="未知工具"):
         dispatch({"name": "unknown", "arguments": "{}"})
 
 
 def test_dispatch_rejects_malformed_json():
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(ToolArgumentError):
         dispatch({"name": "calculate_power", "arguments": '{"voltage_v": 12'})
 
 
 def test_dispatch_rejects_json_array():
-    with pytest.raises(ValueError, match="JSON 对象"):
+    with pytest.raises(ToolArgumentError, match="JSON 对象"):
         dispatch({"name": "calculate_power", "arguments": "[12, 2]"})
 
 
@@ -51,11 +52,11 @@ def test_dispatch_rejects_json_array():
     {"voltage_v": 12, "current_a": 2, "unit": "W"},
 ], ids=["missing-current", "extra-unit"])
 def test_dispatch_rejects_wrong_parameters(args):
-    with pytest.raises(TypeError):
+    with pytest.raises(ToolArgumentError):
         dispatch({"name": "calculate_power", "arguments": json.dumps(args)})
 
 def test_dispatch_zero_current():
-    with pytest.raises(ValueError, match="不能为零"):
+    with pytest.raises(ToolArgumentError, match="不能为零"):
         dispatch({
             "name": "calculate_resistance",
             "arguments": '{"voltage_v": 12, "current_a": 0}',

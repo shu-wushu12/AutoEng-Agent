@@ -64,3 +64,34 @@
 - [x] 原有 59 例加 18 个恢复测试。覆盖纠错、追问、同批部分失败、次数限制和非法 JSON 历史消息。
 - [x] 模拟首轮错误，后续接本地 Qwen。原题 2200 Ω 时修正并算出约 5.45 mA，原题 0 Ω 时追问。Ollama 拒绝历史中的损坏 JSON，仅在历史副本替换为 {} 后复测通过。
 - [ ] 下一步验证修正值是否与用户输入一致。追问仍结束本次任务，尚未保存跨任务历史。
+
+## Day 3 · 从根目录脚本迁移到 Python 包
+
+- [x] Day 2 已推送至 [f42b3f4](https://github.com/shu-wushu12/AutoEng-Agent/commit/f42b3f4)。该提交是重构前的 77 例基线。
+- [x] 核心代码迁入 `src/autoeng_agent`，按 core、llm、tools 分工。examples 只调用包，包不依赖示例。记忆对照实验仍保留每轮清空历史的行为。
+- [x] 使用 setuptools 和 pyproject.toml。运行时只用标准库，pytest 放在 dev 可选依赖。版本仍为 0.0.0，尚未发布。
+- [x] 保留原 77 个测试 ID 和结果，清理被同名参数化函数覆盖的旧定义。新增 3 项包入口测试，共 80 例通过。新测试覆盖公开 API、命令行参数转交和仓库外运行。
+- [x] 独立构建并安装 wheel，验证功率工具返回 24 W。用本地 Qwen 验证新入口连续执行电流和功率计算，结果约为 5.45 mA、65.5 mW。
+- [x] 区分工具输入错误与内部实现错误，并用测试检查重试边界。
+
+## Day 3 · 自定义异常与恢复策略
+
+- [x] 先用 inspect.signature().bind() 检查参数，再执行工具。仅将 ToolArgumentError 和 ToolNotFoundError 反馈给模型。其余工具故障保留异常链并停止。
+- [x] 区分模型连接、响应格式、轮数上限和重试上限。直接调用工具的异常类型有变化，迁移说明见 README。
+- [x] 原 80 项测试更新异常断言后通过。新增参数绑定、内部故障、数值边界和模型响应等 14 项离线测试，总计 94 项通过。
+- [x] 集中管理模型和循环配置，添加分级日志。
+
+## Day 3 · 配置管理与日志
+
+- [x] 使用标准库 dataclass 和 tomllib。每次任务加载一个冻结的 Settings 实例，优先级从高到低为显式参数、环境变量、指定 TOML 文件、默认值。保留本地回环地址和原有默认值。
+- [x] CLI 设置日志级别，库不接管宿主日志。日志只记录执行元数据。教学脚本仍保留演示输出。
+- [x] monkeypatch 隔离开发机环境，caplog 检查重试、日志过滤和敏感内容。基线 94 项加新增 18 项，112 项通过。
+- [x] 本机示例 TOML 配合 DEBUG 环境变量，Qwen3.5-4B 三轮完成电流与功率计算，日志显示 2、4、6 条消息，重试 0 次。
+- [x] 增加环境变量超时转换测试，基线为 113 项。
+
+## Day 3 · 持续集成与 v0.1.0
+
+- [x] 统一版本号为 0.1.0，增加发布说明、安装说明、源码包清单和 GitHub Actions 工作流。
+- [x] 工作流在 Windows 与 Ubuntu 上使用 Python 3.12，从源码构建 Wheel，安装后运行 pip check 与 Pytest。CI 无需本地模型。
+- 发布前核查 [Actions](https://github.com/shu-wushu12/AutoEng-Agent/actions/workflows/tests.yml) 中目标提交的两个任务，均成功才发布对应版本。发行文件见 [GitHub Releases](https://github.com/shu-wushu12/AutoEng-Agent/releases)。
+- [ ] 下一阶段先建立小型工程问答评测集，再用本地检索结果与无检索基线对比。

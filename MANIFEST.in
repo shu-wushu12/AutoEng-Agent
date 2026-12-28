@@ -1,0 +1,3 @@
+include CHANGELOG.md PROGRESS.md config.example.toml requirements-dev.txt
+recursive-include examples *.py
+recursive-include tests *.py

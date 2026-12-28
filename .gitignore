@@ -3,6 +3,10 @@
 __pycache__/
 .pytest_cache/
 .env
+config.local.toml
 .env.*
 !.env.example
 *.pyc
+*.egg-info/
+build/
+dist/

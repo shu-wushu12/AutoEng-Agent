@@ -1,4 +1,6 @@
-from local_chat import chat
+"""对照实验。每轮重置 messages，观察历史丢失的效果。"""
+
+from autoeng_agent.llm.ollama import chat
 
 messages = [
     {

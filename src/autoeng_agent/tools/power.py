@@ -1,14 +1,15 @@
 """直流功率计算工具及其参数说明。"""
 
-import math
+from .validation import require_finite
 
 
 def calculate_power(voltage_v, current_a):
     """返回带符号的直流功率，单位为瓦特。"""
-    for value in (voltage_v, current_a):
-        if type(value) not in (int, float) or not math.isfinite(value):
-            raise ValueError("电压和电流必须是有限数字")
-    return voltage_v * current_a
+    require_finite(voltage_v, "电压")
+    require_finite(current_a, "电流")
+    power = voltage_v * current_a
+    require_finite(power, "功率结果")
+    return power
 
 
 POWER_TOOL = {
@@ -27,7 +28,3 @@ POWER_TOOL = {
         },
     },
 }
-
-
-if __name__ == "__main__":
-    print(calculate_power(voltage_v=12, current_a=2), "W")

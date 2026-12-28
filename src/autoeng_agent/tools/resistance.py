@@ -1,22 +1,26 @@
-import math
+"""理想正电阻计算及工具说明。"""
+
+from autoeng_agent.exceptions import ToolArgumentError
+from .validation import require_finite
 
 
 def calculate_resistance(voltage_v, current_a):
-    for value in (voltage_v, current_a):
-        if type(value) not in (int, float) or not math.isfinite(value):
-            raise ValueError("电压和电流必须是有限数字")
+    require_finite(voltage_v, "电压")
+    require_finite(current_a, "电流")
 
     if voltage_v == 0 or current_a == 0:
-        raise ValueError("电压和电流都不能为零")
+        raise ToolArgumentError("电压和电流都不能为零")
 
     if (voltage_v > 0) != (current_a > 0):
-        raise ValueError("电压和电流必须同号，仅支持正阻值的理想电阻")
+        raise ToolArgumentError("电压和电流必须同号，仅支持正阻值的理想电阻")
 
     resistance = voltage_v / current_a
-    if not math.isfinite(resistance) or resistance <= 0:
-        raise ValueError("电阻必须是有限的正数")
+    require_finite(resistance, "电阻结果")
+    if resistance <= 0:
+        raise ToolArgumentError("电阻必须是有限的正数")
 
     return resistance
+
 
 RESISTANCE_TOOL = {
     "type": "function",

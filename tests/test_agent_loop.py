@@ -3,8 +3,9 @@ from unittest.mock import patch
 
 import pytest
 
-from agent_loop import run_agent
-from multi_tool_demo import REGISTRY
+from autoeng_agent.exceptions import MaxRoundsExceededError, ModelResponseError
+from autoeng_agent.core.loop import run_agent
+from autoeng_agent.tools.registry import REGISTRY
 
 
 def tool_call(call_id, name, **args):
@@ -17,7 +18,7 @@ def tool_call(call_id, name, **args):
 
 
 def test_direct_answer():
-    with patch("agent_loop.chat") as mock_chat:
+    with patch("autoeng_agent.core.loop.chat") as mock_chat:
         mock_chat.return_value = {"role": "assistant", "content": "请提供电压。"}
         assert run_agent("电阻为 10 Ω，电流是多少？", max_rounds=1) == "请提供电压。"
         mock_chat.assert_called_once()
@@ -30,7 +31,7 @@ def test_current_then_power():
     second = {"role": "assistant", "tool_calls": [power]}
     final = {"role": "assistant", "content": "5.45 mA，65.45 mW"}
 
-    with patch("agent_loop.chat") as mock_chat:
+    with patch("autoeng_agent.core.loop.chat") as mock_chat:
         mock_chat.side_effect = [first, second, final]
         answer = run_agent("12 V、2200 Ω，先求电流再求功率。", max_rounds=3)
 
@@ -58,7 +59,7 @@ def test_two_independent_calls_in_one_round():
         tool_call("a", "calculate_power", voltage_v=5, current_a=2),
         tool_call("b", "calculate_resistance", voltage_v=5, current_a=2),
     ]
-    with patch("agent_loop.chat") as mock_chat:
+    with patch("autoeng_agent.core.loop.chat") as mock_chat:
         mock_chat.side_effect = [
             {"role": "assistant", "tool_calls": calls},
             {"role": "assistant", "content": "10 W，2.5 Ω"},
@@ -73,18 +74,18 @@ def test_two_independent_calls_in_one_round():
 
 def test_round_limit():
     repeat = tool_call("r", "current_amps", voltage_v=5, resistance_ohm=1000)
-    with patch("agent_loop.chat") as mock_chat, patch("agent_loop.dispatch") as mock_dispatch:
+    with patch("autoeng_agent.core.loop.chat") as mock_chat, patch("autoeng_agent.core.loop.dispatch") as mock_dispatch:
         mock_chat.return_value = {"role": "assistant", "tool_calls": [repeat]}
         mock_dispatch.return_value = {"current_a": 0.005}
-        with pytest.raises(RuntimeError, match="达到 3 轮上限"):
+        with pytest.raises(MaxRoundsExceededError, match="达到 3 轮上限"):
             run_agent("重复请求", max_rounds=3)
     assert mock_chat.call_count == 3
     assert mock_dispatch.call_count == 2
 
 
 def test_empty_reply():
-    with patch("agent_loop.chat", return_value={"role": "assistant", "content": " "}):
-        with pytest.raises(RuntimeError, match="未返回正文"):
+    with patch("autoeng_agent.core.loop.chat", return_value={"role": "assistant", "content": " "}):
+        with pytest.raises(ModelResponseError, match="未返回正文"):
             run_agent("测试空回复")
 
 
