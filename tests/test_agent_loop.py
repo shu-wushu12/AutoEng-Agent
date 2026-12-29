@@ -83,6 +83,16 @@ def test_round_limit():
     assert mock_dispatch.call_count == 2
 
 
+def test_duplicate_call_ids_reject_entire_batch():
+    call = tool_call("same", "calculate_power", voltage_v=5, current_a=2)
+    with patch("autoeng_agent.core.loop.chat", return_value={"tool_calls": [call, call]}), patch(
+        "autoeng_agent.core.loop.dispatch"
+    ) as dispatch:
+        with pytest.raises(ModelResponseError, match="ID 重复"):
+            run_agent("计算两次")
+        dispatch.assert_not_called()
+
+
 def test_empty_reply():
     with patch("autoeng_agent.core.loop.chat", return_value={"role": "assistant", "content": " "}):
         with pytest.raises(ModelResponseError, match="未返回正文"):

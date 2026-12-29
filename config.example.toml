@@ -1,5 +1,6 @@
 # 复制到 config.local.toml，使用 AUTOENG_CONFIG 指向副本。
 model = "qwen3.5:4b"
+embedding_model = "qwen3-embedding:0.6b"
 port = 11434
 timeout = 180  # 单次网络操作的超时秒数
 max_rounds = 5

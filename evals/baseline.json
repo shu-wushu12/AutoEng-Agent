@@ -1,0 +1,105 @@
+{
+  "model": "qwen3.5:4b",
+  "temperature": 0,
+  "reasoning_effort": "none",
+  "mode": "baseline",
+  "results": [
+    {
+      "id": "01",
+      "question": "TI LM358 的典型增益带宽积 GBW 是多少 MHz？",
+      "expected": 0.7,
+      "answer": "UNKNOWN",
+      "status": "unknown",
+      "source": null
+    },
+    {
+      "id": "02",
+      "question": "TI LM358B 的典型增益带宽积 GBW 是多少 MHz？",
+      "expected": 1.2,
+      "answer": "1.0",
+      "status": "wrong",
+      "source": null
+    },
+    {
+      "id": "03",
+      "question": "TI LMV358 的典型增益带宽积 GBW 是多少 MHz？",
+      "expected": 1,
+      "answer": "1.0",
+      "status": "correct",
+      "source": null
+    },
+    {
+      "id": "04",
+      "question": "TI TLV9002 的典型增益带宽积 GBW 是多少 MHz？",
+      "expected": 1,
+      "answer": "14",
+      "status": "wrong",
+      "source": null
+    },
+    {
+      "id": "05",
+      "question": "TI LM358 的典型压摆率是多少 V/µs？",
+      "expected": 0.3,
+      "answer": "0.1",
+      "status": "wrong",
+      "source": null
+    },
+    {
+      "id": "06",
+      "question": "TI LM358B 的典型压摆率是多少 V/µs？",
+      "expected": 0.5,
+      "answer": "0.1",
+      "status": "wrong",
+      "source": null
+    },
+    {
+      "id": "07",
+      "question": "TI LMV358 的典型压摆率是多少 V/µs？",
+      "expected": 1,
+      "answer": "0.1",
+      "status": "wrong",
+      "source": null
+    },
+    {
+      "id": "08",
+      "question": "TI TLV9002 的典型压摆率是多少 V/µs？",
+      "expected": 2,
+      "answer": "15",
+      "status": "wrong",
+      "source": null
+    },
+    {
+      "id": "09",
+      "question": "TI LM358 在 25°C 的最大输入失调电压是多少 mV？",
+      "expected": 7,
+      "answer": "1.5",
+      "status": "wrong",
+      "source": null
+    },
+    {
+      "id": "10",
+      "question": "TI LM358B 在 25°C 的最大输入失调电压是多少 mV？",
+      "expected": 3,
+      "answer": "1.5",
+      "status": "wrong",
+      "source": null
+    },
+    {
+      "id": "11",
+      "question": "TI LMV358 在 25°C 的最大输入失调电压是多少 mV？",
+      "expected": 7,
+      "answer": "1.0",
+      "status": "wrong",
+      "source": null
+    },
+    {
+      "id": "12",
+      "question": "TI TLV9002 在 25°C 的最大输入失调电压是多少 mV？",
+      "expected": 1.5,
+      "answer": "1.75",
+      "status": "wrong",
+      "source": null
+    }
+  ],
+  "correct": 1
+}

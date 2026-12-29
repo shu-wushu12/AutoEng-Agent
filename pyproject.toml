@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autoeng-agent"
-version = "0.1.0"
-description = "Local-first engineering agent with electrical calculation tools"
+version = "0.2.0"
+description = "Local engineering agent for electrical calculations and evidence-backed LM358 datasheet lookup"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
@@ -16,7 +16,9 @@ Repository = "https://github.com/shu-wushu12/AutoEng-Agent"
 Issues = "https://github.com/shu-wushu12/AutoEng-Agent/issues"
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0"]
+dev = ["pytest==9.2.0", "numpy>=2,<3", "faiss-cpu>=1.10,<2", "pdfplumber==0.11.11"]
+pdf = ["pdfplumber==0.11.11"]
+rag = ["numpy>=2,<3", "faiss-cpu>=1.10,<2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -24,3 +26,4 @@ namespaces = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # 让 pytest 命令也能加载仓库中的 evals，正式包仍从安装环境导入

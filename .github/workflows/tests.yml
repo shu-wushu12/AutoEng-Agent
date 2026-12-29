@@ -36,12 +36,21 @@ jobs:
           python -m pip install build
           python -m build
 
+      - name: Verify base install before adding optional dependencies
+        shell: bash
+        run: |
+          wheels=(dist/*.whl)
+          python -m pip install "${wheels[0]}"
+          python -I -c "from autoeng_agent import run_agent; from importlib.metadata import version; print(version('autoeng-agent'))"
+          python -m pip check
+
       - name: Install the wheel with test dependencies
         shell: bash
         run: |
           wheels=(dist/*.whl)
           python -m pip install "${wheels[0]}[dev]"
           python -m pip check
+          python -I -m autoeng_agent.datasheet_agent --help
 
       - name: Run offline tests
         run: python -m pytest -q

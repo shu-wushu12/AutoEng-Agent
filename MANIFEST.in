@@ -1,3 +1,5 @@
 include CHANGELOG.md PROGRESS.md config.example.toml requirements-dev.txt
 recursive-include examples *.py
+include knowledge/opamps.json
+recursive-include evals *.py *.json *.md
 recursive-include tests *.py

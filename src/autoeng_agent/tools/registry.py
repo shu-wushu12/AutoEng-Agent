@@ -19,12 +19,14 @@ REGISTRY = {
 }
 
 
-def dispatch(function):
+def dispatch(function, *, registry=None):
     """根据模型请求查找本地函数，返回带单位字段的结果。"""
+    if registry is None:
+        registry = REGISTRY
     name = function["name"]
-    if not isinstance(name, str) or name not in REGISTRY:
+    if not isinstance(name, str) or name not in registry:
         raise ToolNotFoundError(f"未知工具 {name}")
-    _, handler, result_key = REGISTRY[name]
+    _, handler, result_key = registry[name]
     try:
         args = json.loads(function["arguments"])
     except (ValueError, TypeError) as exc:
@@ -37,6 +39,8 @@ def dispatch(function):
     try:
         params.bind(**args)
     except TypeError as exc:
+        if not params.parameters:
+            raise ToolArgumentError(f"{name} 不接收外部参数，请传空对象 {{}}") from exc
         raise ToolArgumentError(f"请核对必填参数 {', '.join(params.parameters)}，不要多传") from exc
 
     try:

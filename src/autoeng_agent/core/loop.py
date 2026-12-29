@@ -32,15 +32,15 @@ def history_reply(reply):
     return saved
 
 
-def execute_tool(function):
+def execute_tool(function, *, registry=None):
     """把可预期的输入错误变成反馈，保留成功结果的原格式。"""
     try:
-        return dispatch(function)
+        return dispatch(function, registry=registry)
     except (ToolNotFoundError, ToolArgumentError) as exc:
         return {"error": str(exc)}
 
 
-def run_agent(question, max_rounds=None, max_retries=None, *, settings=None):
+def run_agent(question, max_rounds=None, max_retries=None, *, settings=None, datasheet_index=None):
     """每轮调用一次模型，返回最终回答或追问。"""
     overrides = {}
     if max_rounds is not None:
@@ -64,26 +64,63 @@ def run_agent(question, max_rounds=None, max_retries=None, *, settings=None):
         )},
         {"role": "user", "content": question},
     ]
-    tools = [schema for schema, _, _ in REGISTRY.values()]
+    registry = REGISTRY
+    chat_options = {}
+    task = None
+    if datasheet_index is not None:
+        from autoeng_agent.tools.datasheet import datasheet_registry, parse_query, render
+        from autoeng_agent.tools.bandwidth import BandwidthTask, PROMPT, parse_goal
+
+        if "闭环带宽" in question or ("放大" in question and "带宽" in question) or (
+            "同相" in question and "带宽" in question
+        ):
+            goal = parse_goal(question)
+            if isinstance(goal, str):
+                return goal
+            task = BandwidthTask(goal, datasheet_index)
+            registry = task.registry
+            messages[0]["content"] = PROMPT
+        else:
+            query = parse_query(question)
+            if isinstance(query, str):
+                return query
+            registry = datasheet_registry(question, datasheet_index)
+            messages[0]["content"] = (
+                "你负责查阅 TI 手册。必须调用一次 lookup_datasheet，按原题选择型号和参数。"
+                "典型值用 typ，最大值用 max，最小值用 min。不要自行提供数值。"
+                "若收到 error，按提示修正工具参数。"
+            )
+        chat_options["reasoning_effort"] = "none"
+    tools = [schema for schema, _, _ in registry.values()]
     retries_used = 0
     previous_failed = False
 
     for step in range(1, max_rounds + 1):
         # 新列表保留这一轮请求的历史快照，便于测试和排查问题。
         logger.debug("第 %d/%d 轮，消息数=%d", step, max_rounds, len(messages))
-        reply = chat(messages.copy(), tools=tools, settings=settings)
+        reply = chat(messages.copy(), tools=tools, settings=settings, **chat_options)
         calls = reply.get("tool_calls")
         if calls is not None and not isinstance(calls, list):
             raise ModelResponseError("tool_calls 必须是列表")
         if not calls:
+            if task is not None:
+                if step == max_rounds or retries_used >= max_retries:
+                    return "模型未完成查表和带宽估算，无法提供核验结果。"
+                retries_used += 1
+                previous_failed = False
+                needed = "lookup_datasheet" if task.evidence is None else "estimate_bandwidth"
+                messages.append({"role": "system", "content": f"任务尚未完成。请调用 {needed}，不要直接回答。"})
+                continue
+            if datasheet_index is not None:
+                return "模型未调用查表工具，未取得可核验证据。"
             answer = reply.get("content")
             if not isinstance(answer, str) or not answer.strip():
                 raise ModelResponseError("模型未返回正文或工具请求")
             logger.info("收到助手回复，轮数=%d，重试次数=%d", step, retries_used)
             return answer
 
-        # 最后一轮已无法把新结果交回模型，停止执行。
-        if step == max_rounds:
+        # 通用计算要留一轮生成回答。查表和带宽估算可直接渲染终止结果。
+        if step == max_rounds and datasheet_index is None:
             raise MaxRoundsExceededError(f"达到 {max_rounds} 轮上限，模型仍在请求工具")
 
         # 失败后的下一批工具请求算一次重试。追问和普通连续调用不计入。
@@ -94,26 +131,42 @@ def run_agent(question, max_rounds=None, max_retries=None, *, settings=None):
             logger.info("开始工具重试 %d/%d", retries_used, max_retries)
         previous_failed = False
         # 执行前检查整批请求，避免只执行一半才发现无法关联结果。
+        call_ids = set()
         for call in calls:
             if not isinstance(call, dict) or not isinstance(call.get("id"), str) or not call["id"]:
                 raise ModelResponseError("工具请求缺少有效 ID")
+            if call["id"] in call_ids:
+                raise ModelResponseError("同一轮工具请求 ID 重复，无法关联结果")
+            call_ids.add(call["id"])
             function = call.get("function")
             if not isinstance(function, dict) or "name" not in function or "arguments" not in function:
                 raise ModelResponseError("工具请求缺少函数名称或参数")
+        if task is None and datasheet_index is not None and len(calls) != 1:
+            return "单参数查表只接受一次工具请求，请重新提问。"
         messages.append(history_reply(reply))
         for call in calls:
             function = call["function"]
-            result = execute_tool(function)
+            if task is not None and len(calls) > 1:
+                result = {"error": "两步有依赖，本轮未执行。请每轮只请求一个工具。"}
+            else:
+                result = execute_tool(function, registry=registry)
             # 未注册的工具名也可能包含用户数据，不写入日志。
             name = function["name"]
-            label = name if isinstance(name, str) and name in REGISTRY else "未注册工具"
+            label = name if isinstance(name, str) and name in registry else "未注册工具"
             if "error" in result:
                 previous_failed = True
                 logger.warning("第 %d 轮，工具 %s 请求被拒绝", step, label)
             else:
                 logger.info("第 %d 轮，工具 %s 执行成功", step, label)
+                if task is not None and "bandwidth" in result:
+                    return task.answer(result["bandwidth"])
+                if datasheet_index is not None and (
+                    task is None or result["datasheet"]["status"] != "verified"
+                ):
+                    return render(result["datasheet"])
             messages.append({
                 "role": "tool",
                 "tool_call_id": call["id"],
                 "content": json.dumps(result, allow_nan=False),
             })
+    raise MaxRoundsExceededError(f"达到 {max_rounds} 轮上限，未取得完整工具结果")

@@ -4,7 +4,19 @@
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue)](pyproject.toml)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-面向电子工程与自动化的本地优先智能体。通过 Ollama 调用模型，在单次任务中选择电流、功率和电阻工具，支持多轮计算和有限重试。
+面向电子工程与自动化的本地优先智能体。通过 Ollama 选择工具，执行直流计算、TI LM358 系列数据手册查表和同相放大器带宽估算。
+
+**试问「LM358B 同相放大器增益为 10，估算闭环带宽。」** 程序从手册第 6 页取得典型 GBW 1.2 MHz，换算为 Hz 后除以噪声增益 10，回代核对并输出约 120 kHz。仅适用于当前小信号近似，未进行 SPICE 或硬件验证。
+
+```text
+用户问题 → 条件解析 → Agent Loop → 查表工具 → 型号过滤与 FAISS 检索
+                         ↑                         ↓
+                  已核验的查表回执 ← 原始记录与数值条件核验
+                         ↓
+                  带宽估算工具 → 单位换算与回代 → 带页码的结果
+```
+
+运行查表和带宽示例需要下方的可选依赖与本地数据手册。普通 CLI 只加载直流计算功能。[评测方法和结果](evals/README.md) · [更新日志](CHANGELOG.md)
 
 例如，给定 12 V 和 2200 Ω，模型可以先请求电流工具，再把电流交给功率工具。用欧姆定律可独立复核结果，电流约 5.45 mA，功率约 65.45 mW。工具基于理想直流电阻模型，输出需要人工核对。
 
@@ -16,7 +28,7 @@
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.1.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.2.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .\.venv\Scripts\python.exe -m autoeng_agent
 ```
@@ -25,10 +37,24 @@ ollama pull qwen3.5:4b
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install ./autoeng_agent-0.1.0-py3-none-any.whl
+.venv/bin/python -m pip install ./autoeng_agent-0.2.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .venv/bin/python -m autoeng_agent
 ```
+
+### 用发布版查表和估算带宽
+
+在已下载 Wheel 的目录激活上述虚拟环境后，使用以下命令。PowerShell 下可用 curl.exe 代替 curl。仅在首次准备时下载手册。请核对 [TI 手册](https://www.ti.com/lit/ds/symlink/lm358.pdf) 的版本为 SLOS068AB。
+
+```bash
+python -m pip install "./autoeng_agent-0.2.0-py3-none-any.whl[pdf,rag]"
+ollama pull qwen3-embedding:0.6b
+python -c "from pathlib import Path; Path('.autoeng-cache').mkdir(exist_ok=True)"
+curl -fSL https://www.ti.com/lit/ds/symlink/lm358.pdf -o .autoeng-cache/lm358.pdf
+python -m autoeng_agent.datasheet_agent --trace
+```
+
+使用 `--cache` 可指定存放 lm358.pdf 和本机可信索引的目录。无需下载示例脚本。仅支持手册第 6、10 页中的四个型号和四种参数。源码版另含评测与教学脚本。
 
 ## 从源码开发
 
@@ -127,6 +153,7 @@ Remove-Item Env:AUTOENG_LOG_LEVEL, Env:AUTOENG_CONFIG
 | 字段 | 环境变量 | 默认值 |
 |---|---|---|
 | model | AUTOENG_MODEL | qwen3.5:4b |
+| embedding_model | AUTOENG_EMBEDDING_MODEL | qwen3-embedding:0.6b |
 | port | AUTOENG_PORT | 11434，本机 127.0.0.1 |
 | timeout | AUTOENG_TIMEOUT | 180 秒，单次网络操作 |
 | max_rounds | AUTOENG_MAX_ROUNDS | 5 |
@@ -169,6 +196,152 @@ DEBUG 记录轮次和消息数，INFO 记录工具名与完成情况，WARNING �
 [工程工具测试](tests/test_tools.py) 检查公式、单位和输入边界。[分发测试](tests/test_dispatch.py) 用固定请求验证工具选择、返回字段和异常，不评价模型能否读懂自然语言问题。
 
 [循环测试](tests/test_agent_loop.py) 使用标准库 Mock 替换模型回复。连续调用用例保留真实工具，检查每轮消息、工具编号和计算结果。
+
+## 实验 · 本地运放资料检索
+
+从源码安装后，启动 Ollama 并在仓库根目录运行以下命令。以下教学实验用于单独比较不同的检索方式。
+
+```powershell
+.\.venv\Scripts\python.exe examples/rag_demo.py
+.\.venv\Scripts\python.exe evals/benchmark.py baseline
+.\.venv\Scripts\python.exe evals/benchmark.py cards
+```
+
+先试“LM358B 在 25°C 的最大输入失调电压是多少？”，再把型号改为 LM358。脚本显示命中的本地资料原文和 TI 产品页地址，便于核查。参见 [评测方法与限制](evals/README.md)。
+
+### 用 NumPy 手写向量检索
+
+在仓库根目录运行。仅本实验需要 NumPy，安装开发依赖也会包含它。无需启动 Ollama。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[rag]"
+.\.venv\Scripts\python.exe examples/vector_demo.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_vector_search.py
+```
+
+回车使用默认问题。先用完整型号选卡，再把原文按句号拆分。[检索代码](src/autoeng_agent/vector_search.py) 用人工词表将问题和每句原文映射到同一个三维空间，依次表示增益带宽积、压摆率和输入失调电压。
+
+| 输入 | 观察结果 |
+| --- | --- |
+| LM358B 的转换速率是多少？ | “转换速率”和“压摆率”共享第二维。问题 [0,1,0] 与首句 [1,1,0] 点积为 1，模长分别为 1 和 √2，余弦为 1/√2 ≈ 0.7071。 |
+| LM358B 的转换速率和输入偏移电压 | 问题变成 [0,1,1]，第二句得 0.7071，首句得 0.5。只取第一名会漏掉一个参数。 |
+| LM358B 输出爬升有多快 | 词表没有这种说法。问题映射成零向量，检索返回空列表。 |
+
+尝试在 Python 中逐行运行，比较手算与矩阵运算。
+
+```python
+import numpy as np
+from autoeng_agent.vector_search import normalize
+
+q = np.array([0, 1, 0])
+D = np.array([[1, 1, 0], [0, 0, 1]])
+print(D @ q)                        # [1 0]
+print(normalize(D) @ normalize(q))  # [0.70710678 0.]
+```
+
+分数仅表示概念方向相似度。人工词表无法学习新表达，也不判断数值条件是否满足。检索只展示候选原文，未接入 Agent Loop。
+
+### 用本地 Qwen3 Embedding 对比人工向量
+
+在项目根目录执行，需安装上面的 rag 依赖并启动 Ollama。首次下载显式指定 0.6b 标签，已有该模型可跳过第一行。
+
+```powershell
+ollama pull qwen3-embedding:0.6b
+.\.venv\Scripts\python.exe examples/semantic_demo.py
+.\.venv\Scripts\python.exe -m evals.retrieval
+```
+
+依次输入“LM358B 输出爬升有多快？”和“LM358B 的供电电压范围是多少？”，最后直接回车退出。观察两种方法的首条原文是否提供证据。余弦分数不能跨编码器直接比较。
+
+[SemanticIndex](src/autoeng_agent/semantic.py) 通过本机 [Ollama /api/embed](https://docs.ollama.com/api/embed) 批量编码 8 个片段。每次启动重建内存索引，之后每个命中型号的问题只编码一次。查询按 [Qwen3 示例](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) 添加检索指令。可通过 AUTOENG_EMBEDDING_MODEL 或 TOML 的 embedding_model 切换同类模型，其他模型可能需要调整指令。聊天配置保持独立。
+
+仅作候选检索实验，未连接 Agent Loop。详见[评测与局限](evals/README.md)。
+
+### 混合检索与证据核验
+
+沿用上面的本地向量模型。第一条命令运行交互示例，第二条运行真实模型对比，最后一条只需 dev 依赖。
+
+```powershell
+.\.venv\Scripts\python.exe examples/hybrid_demo.py
+.\.venv\Scripts\python.exe -m evals.hybrid
+.\.venv\Scripts\python.exe -m pytest -q tests/test_hybrid.py
+```
+
+试问“LM358B 的典型压摆率是多少？”，再将“典型”换成“最大”。两次都能找到压摆率原文，只有第一次能提供对应条件的值。
+
+[混合检索](src/autoeng_agent/hybrid.py) 先按型号筛选，每路取前两条，按排名倒数之和合并。核验器逐条检查本地原文中的参数、数值、单位、典型或极限条件及明确指定的温度。只支持现有卡片格式下的单型号单参数查表，不换算单位。未指定条件时保留原文限定词。未识别的问题、额外要求或证据缺失都会留空。验证范围限于本地卡片，未核对外部数据手册。详见[评测](evals/README.md)。
+
+### FAISS 精确检索与持久化
+
+从项目根目录运行，沿用已安装的 Ollama 及 qwen3-embedding:0.6b。旧环境先更新 rag 依赖。测试另需 dev 依赖。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[rag]"
+.\.venv\Scripts\python.exe examples/hybrid_demo.py --faiss
+.\.venv\Scripts\python.exe examples/hybrid_demo.py --faiss
+.\.venv\Scripts\python.exe -m evals.faiss_parity
+```
+
+每次输入问题后用空行退出。首次没有缓存时显示“重建缓存”，之后显示“加载缓存”。加 `--rebuild` 强制更新。省略两个选项沿用 NumPy。聊天模型与 Agent Loop 均不参与。
+
+[FaissIndex](src/autoeng_agent/faiss_index.py) 将归一化向量转成连续 float32，使用 CPU 上的 IndexFlatIP 精确计算内积。先用 IDSelectorRange 限定型号对应的行，再按分数降序、行号升序取正分候选。GPU 仍可用于 Ollama 编码。这里未实现近似检索或增量更新。
+
+缓存 `.autoeng-cache/opamps.idx` 是项目自定义的单文件格式，包含一行 JSON 和 FAISS 序列化数据。启动时重读本地卡片并请求 Ollama 模型摘要。卡片、切分结果、模型名或摘要、FAISS 版本发生变化，以及校验失败时，重新编码全部片段。编码策略变化时需更新缓存格式版本或强制重建。缓存命中仍需 Ollama 对问题编码。只读取本机生成的可信缓存，校验和仅用于检测意外损坏。
+
+### 从 TI LM358 数据手册建立知识库
+
+示例仅适配 [TI SLOS068AB](https://www.ti.com/lit/ds/symlink/lm358.pdf) 的第 6 页 §5.5 和第 10 页 §5.7。先准备本地文件。TI 若更新版本，请先核对版式。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[pdf,rag]"
+New-Item -ItemType Directory -Force .autoeng-cache
+curl.exe -fSL https://www.ti.com/lit/ds/symlink/lm358.pdf -o .autoeng-cache/lm358.pdf
+```
+
+第一条只解析 PDF，生成 .autoeng-cache/lm358.rows.json。其余命令需要本地 Ollama 和 qwen3-embedding:0.6b。交互时用空行退出。
+
+```powershell
+.\.venv\Scripts\python.exe examples/pdf_demo.py
+.\.venv\Scripts\python.exe examples/pdf_demo.py --search
+.\.venv\Scripts\python.exe examples/pdf_demo.py --search --symbol VOS --limit max --at25
+.\.venv\Scripts\python.exe -m evals.pdf_retrieval
+```
+
+试问“LM358B 在 25°C 下最大输入失调电压是多少？”。观察 25°C 和温度范围两行，再用第三条命令限定 25°C。--limit 只筛选该列有数值的行，仍展示全行。查询语句中的条件不会自动转换成筛选器。
+
+[解析器](src/autoeng_agent/datasheet.py) 用 pdfplumber 提取文字和表格线。根据表头横坐标定位数字，以数值单元格的纵向范围区分子行。按模板展开型号和单位合并格，空白值写为 null，保留 ±。每条记录保存文档版本、文件摘要、来源、页码、章节、表格行号、数值区域 bbox、默认条件、行内条件、温度和脚注。bbox 顺序为左、上、右、下，单位为 PDF 点，纵坐标从页顶开始。行内条件优先。
+
+四个型号分别生成两个温度条件的 VOS 及 GBW、SR、PSRR 各一条。每条记录单独编码，中文摘要由模板生成。每次启动重新解析 PDF，FAISS 单独缓存于 .autoeng-cache/lm358-pdf.idx。只展示候选及其来源，未套用旧知识卡核验规则，不支持扫描件或任意表格。PDF、解析结果和索引均不随仓库分发。
+
+### 通过 Function Calling 核验 PDF 参数
+
+完成上一节的本地 PDF 和模型准备后，运行交互示例。第二条命令跑固定问题，第三条使用 Mock，不需要启动模型。
+
+```powershell
+.\.venv\Scripts\python.exe examples/datasheet_agent.py
+.\.venv\Scripts\python.exe -m evals.datasheet_agent
+.\.venv\Scripts\python.exe -m pytest -q tests/test_datasheet_tool.py
+```
+
+试问“LM358B 在 25°C 下最大输入失调电压是多少 mV？”，再分别将温度换成“-40°C 到 +85°C”和“85°C”。程序只匹配表中明确给出的单点或整个温区。未提供温度时按 25°C 查找并标注。必须明确最小、典型或最大值。支持 LM358、LM358A、LM358B、LM358BA 的 VOS、GBW、SR、PSRR。仅接受手册原单位，不处理多型号比较、额外供电条件或负载约束。
+
+[查表工具](src/autoeng_agent/tools/datasheet.py) 在传入 datasheet_index 的单次 run_agent 调用内注册。普通 CLI 保留三个计算工具。Python 从原题独立提取条件，模型只提交 part、symbol 和 limit。参数冲突触发受限重试。候选按原始知识卡、温度、单位、数值列核验，只有唯一匹配时返回数值、测试条件和出处。成功和证据不足均直接结束查表，不再让模型改写数值。当前检索覆盖该型号所有正分候选，不做单位换算或跨工具计算。
+
+### 连续调用查表和带宽估算工具
+
+沿用上一节的本地模型、PDF 和索引配置。示例入口支持两种任务，普通计算 CLI 不变。
+
+```powershell
+.\.venv\Scripts\python.exe examples/datasheet_agent.py --trace
+.\.venv\Scripts\python.exe -m pytest -q tests/test_bandwidth.py
+.\.venv\Scripts\python.exe -m evals.bandwidth
+```
+
+输入“LM358B 同相放大器增益为 10，估算闭环带宽。”，空行退出。两次成功调用依次是 lookup_datasheet 和 estimate_bandwidth。模型每轮选择一个工具，程序检查依赖，参数错误或跳步受重试与总轮数限制。两步同时提交时整批不执行。
+
+[带宽任务](src/autoeng_agent/tools/bandwidth.py) 将线性增益和核验后的 GBW 副本保存在单次任务内，只把查表回执交给模型。计算工具只接受空对象。默认 25°C，限同相电阻反馈、单主极点小信号近似，噪声增益等于同相闭环增益。LM358B 典型 GBW 1.2 MHz 除以 10，估算约 120 kHz。按原单位回代以检查换算和算术。该检查不验证电路稳定性、负载、压摆率或实际频响，典型值不能作为保证指标。
+
+本阶段只处理限定问法的带宽估算，不生成电阻选型或完整电路。反相结构、dB 增益和附加工况需另行处理。见[评测记录](evals/README.md)。
 
 ## 持续集成
 

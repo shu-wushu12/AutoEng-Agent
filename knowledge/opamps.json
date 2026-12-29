@@ -1,0 +1,22 @@
+[
+  {
+    "part": "LM358",
+    "source": "https://www.ti.com/product/LM358",
+    "text": "TI LM358（无后缀）产品参数。典型增益带宽积 0.7 MHz，典型压摆率 0.3 V/µs。25°C 下最大输入失调电压 7 mV。"
+  },
+  {
+    "part": "LM358B",
+    "source": "https://www.ti.com/product/LM358B",
+    "text": "TI LM358B 产品参数。典型增益带宽积 1.2 MHz，典型压摆率 0.5 V/µs。25°C 下最大输入失调电压 3 mV。"
+  },
+  {
+    "part": "LMV358",
+    "source": "https://www.ti.com/product/LMV358",
+    "text": "TI LMV358 产品参数。典型增益带宽积 1 MHz，典型压摆率 1 V/µs。25°C 下最大输入失调电压 7 mV。"
+  },
+  {
+    "part": "TLV9002",
+    "source": "https://www.ti.com/product/TLV9002",
+    "text": "TI TLV9002 产品参数。典型增益带宽积 1 MHz，典型压摆率 2 V/µs。25°C 下最大输入失调电压 1.5 mV。"
+  }
+]

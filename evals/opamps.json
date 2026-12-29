@@ -1,0 +1,14 @@
+[
+  {"id":"01","question":"TI LM358 的典型增益带宽积 GBW 是多少 MHz？","expected":0.7},
+  {"id":"02","question":"TI LM358B 的典型增益带宽积 GBW 是多少 MHz？","expected":1.2},
+  {"id":"03","question":"TI LMV358 的典型增益带宽积 GBW 是多少 MHz？","expected":1},
+  {"id":"04","question":"TI TLV9002 的典型增益带宽积 GBW 是多少 MHz？","expected":1},
+  {"id":"05","question":"TI LM358 的典型压摆率是多少 V/µs？","expected":0.3},
+  {"id":"06","question":"TI LM358B 的典型压摆率是多少 V/µs？","expected":0.5},
+  {"id":"07","question":"TI LMV358 的典型压摆率是多少 V/µs？","expected":1},
+  {"id":"08","question":"TI TLV9002 的典型压摆率是多少 V/µs？","expected":2},
+  {"id":"09","question":"TI LM358 在 25°C 的最大输入失调电压是多少 mV？","expected":7},
+  {"id":"10","question":"TI LM358B 在 25°C 的最大输入失调电压是多少 mV？","expected":3},
+  {"id":"11","question":"TI LMV358 在 25°C 的最大输入失调电压是多少 mV？","expected":7},
+  {"id":"12","question":"TI TLV9002 在 25°C 的最大输入失调电压是多少 mV？","expected":1.5}
+]

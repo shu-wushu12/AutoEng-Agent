@@ -14,12 +14,15 @@ class Settings:
     max_rounds: int = 5
     max_retries: int = 2
     log_level: str = "INFO"
+    embedding_model: str = "qwen3-embedding:0.6b"
 
     @property
     def url(self):
         return f"http://127.0.0.1:{self.port}/v1/chat/completions"
 
     def __post_init__(self):
+        if not isinstance(self.embedding_model, str) or not self.embedding_model.strip():
+            raise ValueError("embedding_model 必须是非空字符串")
         if not isinstance(self.model, str) or not self.model.strip():
             raise ValueError("model 必须是非空字符串")
         if type(self.port) is not int or not 1 <= self.port <= 65535:
