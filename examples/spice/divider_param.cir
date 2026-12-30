@@ -1,0 +1,11 @@
+Parameterized DC voltage divider
+.param vin_dc=5 r_top=1k r_bottom=2k
+V1 in 0 DC {vin_dc}
+R1 in out {r_top}
+R2 out 0 {r_bottom}
+.control
+op
+print v(out) i(V1)
+quit
+.endc
+.end

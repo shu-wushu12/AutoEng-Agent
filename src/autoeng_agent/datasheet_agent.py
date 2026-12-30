@@ -30,7 +30,7 @@ def run():
     print("TI LM358 系列单参数查表或同相带宽估算。示例：LM358B 同相放大器增益为 10，估算闭环带宽。")
     while question := input("工程问题，回车退出 > ").strip():
         try:
-            print(run_agent(question, settings=settings, datasheet_index=index))
+            print(run_agent(question, settings=settings, datasheet_index=index, cache=cache))
         except AutoEngError as exc:
             print("本次查表失败", exc)
 

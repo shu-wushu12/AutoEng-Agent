@@ -4,6 +4,7 @@ import json
 import logging
 from copy import deepcopy
 from dataclasses import replace
+from pathlib import Path
 
 from autoeng_agent.config import load_settings
 from autoeng_agent.exceptions import (
@@ -40,7 +41,8 @@ def execute_tool(function, *, registry=None):
         return {"error": str(exc)}
 
 
-def run_agent(question, max_rounds=None, max_retries=None, *, settings=None, datasheet_index=None):
+def run_agent(question, max_rounds=None, max_retries=None, *, settings=None, datasheet_index=None,
+              cache=None):
     """每轮调用一次模型，返回最终回答或追问。"""
     overrides = {}
     if max_rounds is not None:
@@ -67,7 +69,35 @@ def run_agent(question, max_rounds=None, max_retries=None, *, settings=None, dat
     registry = REGISTRY
     chat_options = {}
     task = None
-    if datasheet_index is not None:
+    simulation = "仿真" in question or "spice" in question.lower()
+    if simulation:
+        from autoeng_agent.tools.simulation import AmplifierTask, RCTask, parse_experiment
+        from autoeng_agent.tools.datasheet import render
+
+        goal = parse_experiment(question)
+        if isinstance(goal, str):
+            return goal
+        cache = Path(cache) if cache is not None else Path.cwd() / ".autoeng-cache"
+        if isinstance(goal, tuple):
+            task = RCTask(goal, cache)
+        else:
+            if datasheet_index is None:
+                if not (cache / "lm358.pdf").is_file():
+                    return "缺少本地 TI 数据手册 lm358.pdf，请按 Day 4 准备，未执行仿真。"
+                try:
+                    from autoeng_agent.datasheet import build_cards, parse_pdf
+                    from autoeng_agent.faiss_index import FaissIndex
+                    cards = build_cards(parse_pdf(cache / "lm358.pdf"))
+                    datasheet_index = FaissIndex(cards, cache / "lm358-pdf.idx", settings=settings)
+                except ImportError:
+                    return '需要 PDF 和向量检索依赖，请安装项目 dev 依赖。'
+                except (ValueError, OSError):
+                    return "无法读取数据手册或索引，请检查 SLOS068AB 文件和缓存。"
+            task = AmplifierTask(goal, datasheet_index, cache)
+        registry = task.registry
+        messages[0]["content"] = task.prompt
+        chat_options["reasoning_effort"] = "none"
+    elif datasheet_index is not None:
         from autoeng_agent.tools.datasheet import datasheet_registry, parse_query, render
         from autoeng_agent.tools.bandwidth import BandwidthTask, PROMPT, parse_goal
 
@@ -105,10 +135,15 @@ def run_agent(question, max_rounds=None, max_retries=None, *, settings=None, dat
         if not calls:
             if task is not None:
                 if step == max_rounds or retries_used >= max_retries:
+                    if simulation:
+                        return f"仿真任务未完成，仍需调用 {task.needed}。未生成报告。"
                     return "模型未完成查表和带宽估算，无法提供核验结果。"
                 retries_used += 1
                 previous_failed = False
-                needed = "lookup_datasheet" if task.evidence is None else "estimate_bandwidth"
+                if simulation:
+                    needed = task.needed
+                else:
+                    needed = "lookup_datasheet" if task.evidence is None else "estimate_bandwidth"
                 messages.append({"role": "system", "content": f"任务尚未完成。请调用 {needed}，不要直接回答。"})
                 continue
             if datasheet_index is not None:
@@ -120,7 +155,7 @@ def run_agent(question, max_rounds=None, max_retries=None, *, settings=None, dat
             return answer
 
         # 通用计算要留一轮生成回答。查表和带宽估算可直接渲染终止结果。
-        if step == max_rounds and datasheet_index is None:
+        if step == max_rounds and datasheet_index is None and not simulation:
             raise MaxRoundsExceededError(f"达到 {max_rounds} 轮上限，模型仍在请求工具")
 
         # 失败后的下一批工具请求算一次重试。追问和普通连续调用不计入。
@@ -147,7 +182,7 @@ def run_agent(question, max_rounds=None, max_retries=None, *, settings=None, dat
         for call in calls:
             function = call["function"]
             if task is not None and len(calls) > 1:
-                result = {"error": "两步有依赖，本轮未执行。请每轮只请求一个工具。"}
+                result = {"error": "本轮未执行。请每轮只请求一个工具。"}
             else:
                 result = execute_tool(function, registry=registry)
             # 未注册的工具名也可能包含用户数据，不写入日志。
@@ -155,12 +190,19 @@ def run_agent(question, max_rounds=None, max_retries=None, *, settings=None, dat
             label = name if isinstance(name, str) and name in registry else "未注册工具"
             if "error" in result:
                 previous_failed = True
-                logger.warning("第 %d 轮，工具 %s 请求被拒绝", step, label)
+                if simulation:
+                    logger.warning("第 %d 轮，工具 %s 未完成，已反馈原因", step, label)
+                else:
+                    logger.warning("第 %d 轮，工具 %s 请求被拒绝", step, label)
+            elif "simulation" in result:
+                outcome = result["simulation"]
+                logger.info("第 %d 轮，工具 %s 状态 %s", step, label, outcome["status"])
+                return outcome["answer"]
             else:
                 logger.info("第 %d 轮，工具 %s 执行成功", step, label)
-                if task is not None and "bandwidth" in result:
+                if not simulation and task is not None and "bandwidth" in result:
                     return task.answer(result["bandwidth"])
-                if datasheet_index is not None and (
+                if "datasheet" in result and (
                     task is None or result["datasheet"]["status"] != "verified"
                 ):
                     return render(result["datasheet"])

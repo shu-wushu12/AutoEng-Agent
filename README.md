@@ -4,19 +4,27 @@
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue)](pyproject.toml)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-面向电子工程与自动化的本地优先智能体。通过 Ollama 选择工具，执行直流计算、TI LM358 系列数据手册查表和同相放大器带宽估算。
+面向电子工程与自动化的本地优先智能体，支持直流计算、LM358 系列手册查表、带宽估算和 ngspice 仿真。
 
-**试问「LM358B 同相放大器增益为 10，估算闭环带宽。」** 程序从手册第 6 页取得典型 GBW 1.2 MHz，换算为 Hz 后除以噪声增益 10，回代核对并输出约 120 kHz。仅适用于当前小信号近似，未进行 SPICE 或硬件验证。
+**试问「仿真 LM358B 同相放大器增益为 10 的闭环带宽，生成工程报告。」** 模型依次请求查表、估算和仿真。程序从 TI 手册第 6 页取得典型 GBW 1.2 MHz，算出 120 kHz。指定负载下，宏模型给出约 142.25 kHz。报告同时保留偏差、引用、波特图和 CSV，方便复查。
+
+[仿真入门](examples/spice/agent.md) · [真实评测与复现步骤](evals/spice.md) · [更新日志](CHANGELOG.md)
+
+## 从问题到报告
 
 ```text
-用户问题 → 条件解析 → Agent Loop → 查表工具 → 型号过滤与 FAISS 检索
-                         ↑                         ↓
-                  已核验的查表回执 ← 原始记录与数值条件核验
-                         ↓
-                  带宽估算工具 → 单位换算与回代 → 带页码的结果
+用户问题 → 条件解析 → 任务专属工具表 → Agent Loop ↔ Ollama
+                                          ↓ 工具请求
+                             JSON 参数校验与 Python 分发
+                                ├─ RC → 理论计算 → 扫频
+                                └─ LM358B → PDF / FAISS → GBW 核验 → 带宽估算 → 扫频
+                                          ↓
+                             ngspice 测量与 Python 插值 → 工程报告
 ```
 
-运行查表和带宽示例需要下方的可选依赖与本地数据手册。普通 CLI 只加载直流计算功能。[评测方法和结果](evals/README.md) · [更新日志](CHANGELOG.md)
+- [循环](src/autoeng_agent/core/loop.py) 管理消息和重试预算。[仿真工具](src/autoeng_agent/tools/simulation.py) 保存本次任务的证据和计算结果，拒绝越序调用、额外参数和不支持的工况。
+- [进程层](src/autoeng_agent/spice.py) 运行受信任的网表。[扫频分析](src/autoeng_agent/bode.py) 与 [运放模块](src/autoeng_agent/amplifier.py) 核验截止点和工作点。模型不能指定网表或可执行程序。
+- 仿真限空载一阶 RC 低通和固定 LM358B 同相增益 10、±2.5 V、25°C、外接 10 kΩ。单电源尚未验证通过。仿真无法代替实物测试。
 
 例如，给定 12 V 和 2200 Ω，模型可以先请求电流工具，再把电流交给功率工具。用欧姆定律可独立复核结果，电流约 5.45 mA，功率约 65.45 mW。工具基于理想直流电阻模型，输出需要人工核对。
 
@@ -28,7 +36,7 @@
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.2.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.3.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .\.venv\Scripts\python.exe -m autoeng_agent
 ```
@@ -37,7 +45,7 @@ ollama pull qwen3.5:4b
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install ./autoeng_agent-0.2.0-py3-none-any.whl
+.venv/bin/python -m pip install ./autoeng_agent-0.3.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .venv/bin/python -m autoeng_agent
 ```
@@ -47,7 +55,7 @@ ollama pull qwen3.5:4b
 在已下载 Wheel 的目录激活上述虚拟环境后，使用以下命令。PowerShell 下可用 curl.exe 代替 curl。仅在首次准备时下载手册。请核对 [TI 手册](https://www.ti.com/lit/ds/symlink/lm358.pdf) 的版本为 SLOS068AB。
 
 ```bash
-python -m pip install "./autoeng_agent-0.2.0-py3-none-any.whl[pdf,rag]"
+python -m pip install "./autoeng_agent-0.3.0-py3-none-any.whl[pdf,rag]"
 ollama pull qwen3-embedding:0.6b
 python -c "from pathlib import Path; Path('.autoeng-cache').mkdir(exist_ok=True)"
 curl -fSL https://www.ti.com/lit/ds/symlink/lm358.pdf -o .autoeng-cache/lm358.pdf
@@ -55,6 +63,17 @@ python -m autoeng_agent.datasheet_agent --trace
 ```
 
 使用 `--cache` 可指定存放 lm358.pdf 和本机可信索引的目录。无需下载示例脚本。仅支持手册第 6、10 页中的四个型号和四种参数。源码版另含评测与教学脚本。
+
+### 用发布版仿真
+
+激活虚拟环境并按 [ngspice 指南](examples/spice/README.md) 设置 AUTOENG_NGSPICE。RC 只需 Wheel 的 plot 扩展。LM358B 还需上面的 PDF 与 Embedding 模型，以及 [TI 模型](examples/spice/lm358b.md) 存放在当前目录下的 .autoeng-cache/day56/slom472.zip。安装全部仿真依赖后启动普通 CLI。
+
+```bash
+python -m pip install "./autoeng_agent-0.3.0-py3-none-any.whl[plot,pdf,rag]"
+python -m autoeng_agent
+```
+
+先输入「仿真 RC 低通，R=1kΩ，C=1uF」。预期截止频率约 159 Hz。报告位于 .autoeng-cache/reports 下。
 
 ## 从源码开发
 
@@ -342,6 +361,28 @@ curl.exe -fSL https://www.ti.com/lit/ds/symlink/lm358.pdf -o .autoeng-cache/lm35
 [带宽任务](src/autoeng_agent/tools/bandwidth.py) 将线性增益和核验后的 GBW 副本保存在单次任务内，只把查表回执交给模型。计算工具只接受空对象。默认 25°C，限同相电阻反馈、单主极点小信号近似，噪声增益等于同相闭环增益。LM358B 典型 GBW 1.2 MHz 除以 10，估算约 120 kHz。按原单位回代以检查换算和算术。该检查不验证电路稳定性、负载、压摆率或实际频响，典型值不能作为保证指标。
 
 本阶段只处理限定问法的带宽估算，不生成电阻选型或完整电路。反相结构、dB 增益和附加工况需另行处理。见[评测记录](evals/README.md)。
+
+## 实验 · SPICE 仿真环境
+
+跟随 [Day 5.1 实验指南](examples/spice/README.md) 安装 ngspice，运行直流分压器和 RC 低通两个独立网表。此实验无需模型，ngspice 也是可选的外部程序。
+
+[Day 5.2 网表实验](examples/spice/netlist.md) 从参数化分压器开始，用 AC 对数扫频独立测量 RC 低通截止频率，再与理论值比较。
+
+[Day 5.3 Python 仿真调用](examples/spice/python.md) 用标准库启动 ngspice，读取截止频率，并区分进程失败与测量失败。只运行已审阅的本地网表。
+
+[Day 5.4 RC 自动核验](examples/spice/verify_rc.md) 通过 Python 生成临时网表，用 ngspice 测量六组电路的截止频率，按相对误差判定是否通过。
+
+[Day 5.5 波特图与截止频率插值](examples/spice/bode.md) 使用 NumPy 和 Matplotlib 导出 601 个复数响应样本、CSV 和双面板波特图。源码安装可选 `python -m pip install -e ".[plot]"`，开发依赖已包含绘图依赖。
+
+[Day 5.6 LM358B 直流工作点](examples/spice/lm358b.md) 使用 TI 官方 PSpice 宏模型和 ngspice 47，验证 ±2.5 V 供电的单通道电压跟随器。TI 模型需单独下载，未随项目分发。单电源对照未通过。
+
+[Day 5.7 LM358B 同相放大器](examples/spice/lm358b_gain.md) 从本地手册读取 GBW，运行增益 10 的工作点与 AC 扫频，输出波特图和三组 CSV。指定负载下模型带宽约 142.25 kHz，单主极点估算为 120 kHz。
+
+### Day 5.8 · Agent 调用 SPICE
+
+使用开发版环境和本地 Ollama，从仓库根目录执行 `.\.venv\Scripts\python.exe -m autoeng_agent`。输入「仿真 RC 低通，R=1kΩ，C=1uF」或「请仿真验证 LM358B 同相放大器增益为 10 的闭环带宽，生成工程报告。」。后者还需要 Day 4 的 PDF、Embedding 及 Day 5.6 的 TI 模型。每次成功调用都会在 .autoeng-cache/reports 下新建一个包含报告、波特图和 CSV 的目录。
+
+见 [Day 5.8 实验指南](examples/spice/agent.md) 了解环境配置、工具注册、参数验证、故障恢复和适用范围。
 
 ## 持续集成
 

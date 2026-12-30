@@ -1,0 +1,31 @@
+LM358B non-inverting amplifier, nominal gain 10 V/V
+.include "lmx58b_lm2904b.lib"
+.temp 25
+Vpos vcc 0 DC 2.5
+Vneg vee 0 DC -2.5
+Vin inp 0 DC 0 AC 1
+Rf out inv 9k
+Rg inv 0 1k
+RL out 0 10k
+* IN+ IN- VCC VEE OUT
+XU1 inp inv vcc vee out LMX58B_LM2904B
+.control
+set numdgt=12
+foreach bias -0.01 0.01 0
+  alter Vin = $bias
+  op
+  print v(vcc) v(vee) v(inp) v(inv) v(out) i(vpos) i(vneg)
+end
+* Linearize about the final zero-input bias.
+ac dec 200 1 10Meg
+let h = v(out)/v(inp)
+let gain = mag(h)
+let passband = gain[0]
+let target = passband/sqrt(2)
+print passband target
+meas ac fc when gain=$&target fall=1
+set wr_singlescale
+wrdata ac.dat h
+quit
+.endc
+.end

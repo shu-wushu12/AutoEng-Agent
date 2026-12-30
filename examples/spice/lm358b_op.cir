@@ -1,0 +1,19 @@
+LM358B single-channel voltage follower at 25 C
+.include "lmx58b_lm2904b.lib"
+.temp 25
+Vpos vcc 0 DC 2.5
+Vneg vee 0 DC -2.5
+Vin inp 0 DC 0
+RL out 0 10k
+* Port order: IN+ IN- VCC VEE OUT
+XU1 inp out vcc vee out LMX58B_LM2904B
+.control
+set numdgt=10
+foreach bias 0 -0.1 0.1
+  alter Vin = $bias
+  op
+  print v(vcc) v(vee) v(inp) v(out) v(out,inp) i(Vpos) i(Vneg) i(Vin)
+end
+quit
+.endc
+.end

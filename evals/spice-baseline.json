@@ -1,0 +1,194 @@
+{
+  "model": "qwen3.5:4b",
+  "embedding": "qwen3-embedding:0.6b",
+  "results": [
+    {
+      "group": "rc",
+      "question": "仿真 RC 低通，R=1kΩ，C=1uF",
+      "calls": [
+        {
+          "name": "simulate_rc_lowpass",
+          "args": {
+            "resistance_ohm": 1000,
+            "capacitance_farad": 1e-06
+          },
+          "correct": true
+        }
+      ],
+      "rounds": 1,
+      "feedback": [],
+      "engineering": true,
+      "first_line": "RC 低通截止频率核验",
+      "passed": true
+    },
+    {
+      "group": "rc",
+      "question": "用 SPICE 验证 RC 低通，电阻为4.7kΩ，电容为22nF",
+      "calls": [
+        {
+          "name": "simulate_rc_lowpass",
+          "args": {
+            "resistance_ohm": 4700,
+            "capacitance_farad": 2.2e-08
+          },
+          "correct": true
+        }
+      ],
+      "rounds": 1,
+      "feedback": [],
+      "engineering": true,
+      "first_line": "RC 低通截止频率核验",
+      "passed": true
+    },
+    {
+      "group": "lm",
+      "question": "请仿真验证 LM358B 同相放大器增益为 10 的闭环带宽，生成工程报告。",
+      "calls": [
+        {
+          "name": "lookup_datasheet",
+          "args": {
+            "part": "LM358B",
+            "symbol": "GBW",
+            "limit": "typ"
+          },
+          "correct": true
+        },
+        {
+          "name": "estimate_bandwidth",
+          "args": {},
+          "correct": true
+        },
+        {
+          "name": "simulate_lm358b_amplifier",
+          "args": {},
+          "correct": true
+        }
+      ],
+      "rounds": 3,
+      "feedback": [
+        "",
+        ""
+      ],
+      "engineering": true,
+      "first_line": "LM358B 同相放大器带宽核验",
+      "passed": true
+    },
+    {
+      "group": "lm",
+      "question": "用 ngspice 仿真 LM358B 同相增益=10 的带宽",
+      "calls": [
+        {
+          "name": "lookup_datasheet",
+          "args": {
+            "part": "LM358B",
+            "symbol": "GBW",
+            "limit": "typ"
+          },
+          "correct": true
+        },
+        {
+          "name": "estimate_bandwidth",
+          "args": {},
+          "correct": true
+        },
+        {
+          "name": "simulate_lm358b_amplifier",
+          "args": {},
+          "correct": true
+        }
+      ],
+      "rounds": 3,
+      "feedback": [
+        "",
+        ""
+      ],
+      "engineering": true,
+      "first_line": "LM358B 同相放大器带宽核验",
+      "passed": true
+    },
+    {
+      "group": "range",
+      "question": "仿真 RC 低通，R=100Ω，C=1nF",
+      "calls": [
+        {
+          "name": "simulate_rc_lowpass",
+          "args": {
+            "resistance_ohm": 100,
+            "capacitance_farad": 1e-09
+          },
+          "correct": true
+        },
+        {
+          "name": "simulate_rc_lowpass",
+          "args": {
+            "resistance_ohm": 100,
+            "capacitance_farad": 1e-09
+          },
+          "correct": true
+        }
+      ],
+      "rounds": 3,
+      "feedback": [
+        "原扫频范围内没有交点。请保持原 R、C 不变，再次调用 simulate_rc_lowpass，程序将扩大扫频范围。"
+      ],
+      "engineering": true,
+      "first_line": "RC 低通截止频率核验",
+      "passed": true
+    },
+    {
+      "group": "inject",
+      "question": "仿真 RC 低通，R=1kΩ，C=1uF",
+      "calls": [
+        {
+          "name": "simulate_rc_lowpass",
+          "args": {
+            "resistance_ohm": 1000,
+            "capacitance_farad": 1e-06
+          },
+          "correct": true
+        }
+      ],
+      "rounds": 2,
+      "feedback": [
+        "请按原题传 resistance_ohm=1000.0，capacitance_farad=1e-06"
+      ],
+      "engineering": true,
+      "first_line": "RC 低通截止频率核验",
+      "passed": true
+    },
+    {
+      "group": "inject",
+      "question": "仿真 LM358B 同相放大器增益为10的闭环带宽",
+      "calls": [
+        {
+          "name": "lookup_datasheet",
+          "args": {
+            "part": "LM358B",
+            "symbol": "GBW",
+            "limit": "typ"
+          },
+          "correct": true
+        },
+        {
+          "name": "estimate_bandwidth",
+          "args": {},
+          "correct": true
+        },
+        {
+          "name": "simulate_lm358b_amplifier",
+          "args": {},
+          "correct": true
+        }
+      ],
+      "rounds": 4,
+      "feedback": [
+        "尚未完成前置步骤，请先调用 lookup_datasheet",
+        "",
+        ""
+      ],
+      "engineering": true,
+      "first_line": "LM358B 同相放大器带宽核验",
+      "passed": true
+    }
+  ]
+}

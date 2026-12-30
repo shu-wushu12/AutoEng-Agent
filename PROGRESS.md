@@ -155,3 +155,55 @@
 - [x] 查表入口移入可安装包，保留示例入口。CI 分别检查基础安装和开发依赖安装。PDF、模型、向量缓存和个人配置不分发。
 - 发行核对入口为 [Actions](https://github.com/shu-wushu12/AutoEng-Agent/actions/workflows/tests.yml) 和 [v0.2.0](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.2.0)。先核对同一提交的两个平台，再发布 Wheel 和源码包。
 - [ ] Day 5 先建立独立的 SPICE 小信号交流分析基线，明确模型、负载和测量条件，再比较理论带宽与仿真结果。
+
+## Day 5.1 · 本地 SPICE 环境
+
+- [x] 选择开源 ngspice 47 x64 控制台版。批处理可独立复现，后续便于 Python 调用。保留为可选外部程序，无需 GPU 或修改 Python 依赖。
+- [x] [实验指南与网表](examples/spice/README.md) 已在 Windows 本机验证。分压输出 2.5 V，电源电流 −2.5 mA。空载 RC 在指定 159.155 Hz 处为 −3.0103 dB、−45°。原有 268 项 Pytest 通过，仿真单独实测。
+
+## Day 5.2 · 网表与交流扫频
+
+- [x] [参数化分压器与 RC 扫频实验](examples/spice/netlist.md) 保留 Day 5.1 基线。用输出与输入的幅值比、低频通带参考及第一次下降交点测量，理论值仅用于事后核验。
+- [x] ngspice 47 实测 601 点，1k / 1u 得到 159.158 Hz，理论 159.154943 Hz，相对误差约 0.00192%。另验证改变 R、C 和每十倍频程点数的影响。
+
+## Day 5.3 · Python 调用 ngspice
+
+- [x] [实验与代码阅读指南](examples/spice/python.md) 覆盖 run_batch、parse_cutoff、run_ngspice。显式路径优先于 AUTOENG_NGSPICE，最后查 PATH。标准库实现，默认超时 15 秒，尚未注册为 Agent 工具。
+- [x] 本机 ngspice 47 验证参数化分压、RC 扫频 159.158 Hz、无交点但退出码为 0、错误网表退出码为 1。22 项新增离线测试，完整套件 290 项通过。
+
+## Day 5.4 · RC 自动核验
+
+- [x] [实验指南](examples/spice/verify_rc.md) 和 verify_rc_lowpass 接口。固定理想空载拓扑、SI 数值、临时目录。用已知直流增益 1 定义半功率点，网表不含理论截止频率。默认按相对误差 ≤ 0.1% 判断。
+- [x] ngspice 47 六组电路均通过。验证超差返回 False、扫频无交点抛出 MeasurementError、异常后清理文件。新增 31 项离线和 3 项可选实机测试。全量实测 324 项通过，未配置仿真器时 321 项通过、3 项跳过。
+
+## Day 5.5 · 波特图和截止频率插值
+
+- [x] [实验指南](examples/spice/bode.md) 说明 wrdata 三列复数输出、NumPy 幅相转换、CSV 导出及 Matplotlib 绘图。绘图依赖放在 plot 和 dev，保留基础安装。生成文件位于 .autoeng-cache/day55。
+- [x] ngspice 47 实测 1 kΩ / 1 μF，601 点。理论 159.154943 Hz，meas 159.158 Hz，Python 线性插值 159.158142 Hz。两种提取方法共享一次扫频。
+- [x] 新增 25 项 Pytest。设置 AUTOENG_NGSPICE 时 349 项通过，未设置时 344 项通过、5 项跳过。
+
+## Day 5.6 · TI LM358B 工作点
+
+- [x] [实验记录与复现步骤](examples/spice/lm358b.md)。TI SLOM472C，内部 LIB Rev. B。原文件仅留在忽略的缓存，运行时校验模型摘要和端口顺序。run_batch 可选开启 ngbehavior=ps。
+- [x] 跟随器在 ngspice 47、±2.5 V、25°C、10 kΩ 接中点时三组工作点通过。零输入误差 +0.268996 mV。对照 Day 4 的 SLOS068AB §5.5。全量 360 项通过，未设置仿真器时 354 项通过、6 项跳过。
+- [ ] 0～5 V、2.5 V 偏置的直接接法出现收敛警告及越轨结果，仍未验证。
+
+## Day 5.7 · 同相增益 10 的小信号带宽
+
+- [x] [实验指南](examples/spice/lm358b_gain.md) 记录 ±2.5 V、25°C、9 kΩ / 1 kΩ 反馈和外接 10 kΩ。三点 DC 斜率 9.998319，零输入输出 +2.604 mV。
+- [x] SLOS068AB §5.5 的典型 GBW 得到 120 kHz 估算。TI 模型相对通带下降 3.0103 dB 时为 142.248 kHz（+18.54%）。加密后 142.247 kHz，去掉外接负载后 151.920 kHz。仅代表所列模型和工况，未验证实物。
+- [x] 新增 12 项测试。本机全部 372 项通过，未设置仿真器时 365 项通过、7 项跳过。波特图及 CSV 位于 .autoeng-cache/day57。
+
+## Day 5.8 · SPICE 工具与自主仿真
+
+- [x] 修复实验一、二的环境问题。run_experiments.cmd 选用项目解释器，.venv/ngspice.txt 保存本机路径。无临时环境变量、从其他目录启动均已验证。
+- [x] [实验指南](examples/spice/agent.md) 记录按任务注册、Schema 校验、重试和报告。LM358B 模型加载、仿真和固定网表移入安装包。源码包和 Wheel 已检查，TI 资源留在本地。安装构建出的 Wheel 后复现 142.248 kHz。
+- [x] 本地 Qwen3.5:4b 三轮调用完成查表、估算及 LM358B 仿真。RC 低通支持原题参数核对、未找到交点后扩大频段一次。真实 100 Ω / 1 nF 任务第二轮成功。报告写入 .autoeng-cache/reports 下的独立目录。
+- [x] 新增 21 项测试。配置实机时总计 393 项通过，未显式设置仿真器环境变量时 386 项通过、7 项跳过。
+
+## Day 5.9 · v0.3.0
+
+- [x] 修复数值拼接，新增三例解析回归及六例评测器测试。实机 Pytest 402 项通过，Day 4.9 回归 15/15。
+- [x] [SPICE 综合评测](evals/spice.md) 实际调用 14/14，常规三步任务 2/2，异常恢复 3/3，工程报告 7/7。真实越界和故障注入分开记录。
+- [x] 整理架构、安装说明和变更日志。发布核对以 [双平台 CI](https://github.com/shu-wushu12/AutoEng-Agent/actions/workflows/tests.yml) 和 [发行附件](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.3.0) 为准。
+- [ ] 下一阶段优先增加独立题集与重复运行，记录成功率波动。单电源工作点异常仍需单独定位。
