@@ -1,4 +1,4 @@
-include CHANGELOG.md PROGRESS.md config.example.toml requirements-dev.txt run_experiments.cmd
+include CHANGELOG.md PROGRESS.md config.example.toml requirements-dev.txt run_experiments.cmd run_engineering.cmd
 recursive-include examples *.py *.cir *.md
 include knowledge/opamps.json
 recursive-include evals *.py *.json *.md

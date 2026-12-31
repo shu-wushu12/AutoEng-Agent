@@ -1,0 +1,153 @@
+{
+  "model": "qwen3.5:4b",
+  "embedding": "qwen3-embedding:0.6b",
+  "metrics": {
+    "tools": [
+      16,
+      16
+    ],
+    "normal": [
+      5,
+      5
+    ],
+    "recovery": [
+      2,
+      2
+    ],
+    "partial": [
+      1,
+      1
+    ],
+    "stop": [
+      2,
+      2
+    ]
+  },
+  "normal_ms": {
+    "p50": 4110,
+    "p95": 5343
+  },
+  "cases": [
+    {
+      "case": "power",
+      "group": "normal",
+      "passed": true,
+      "terminal": "completed",
+      "correct": 2,
+      "requests": 2,
+      "dispatches": [
+        "mcp_current_amps",
+        "mcp_calculate_power"
+      ],
+      "elapsed_ms": 4375
+    },
+    {
+      "case": "resistance",
+      "group": "normal",
+      "passed": true,
+      "terminal": "completed",
+      "correct": 1,
+      "requests": 1,
+      "dispatches": [
+        "mcp_calculate_resistance"
+      ],
+      "elapsed_ms": 3765
+    },
+    {
+      "case": "lookup",
+      "group": "normal",
+      "passed": true,
+      "terminal": "completed",
+      "correct": 1,
+      "requests": 1,
+      "dispatches": [
+        "mcp_lookup_datasheet"
+      ],
+      "elapsed_ms": 4110
+    },
+    {
+      "case": "rc",
+      "group": "normal",
+      "passed": true,
+      "terminal": "completed",
+      "correct": 1,
+      "requests": 1,
+      "dispatches": [
+        "mcp_simulate_rc_lowpass"
+      ],
+      "elapsed_ms": 3875
+    },
+    {
+      "case": "gain10",
+      "group": "normal",
+      "passed": true,
+      "terminal": "completed",
+      "correct": 3,
+      "requests": 3,
+      "dispatches": [
+        "mcp_lookup_datasheet",
+        "mcp_simulate_lm358b_amplifier"
+      ],
+      "elapsed_ms": 5343
+    },
+    {
+      "case": "optional_down",
+      "group": "recovery",
+      "passed": true,
+      "terminal": "completed",
+      "correct": 3,
+      "requests": 3,
+      "dispatches": [
+        "mcp_lookup_datasheet",
+        "mcp_simulate_lm358b_amplifier"
+      ],
+      "elapsed_ms": 5110
+    },
+    {
+      "case": "read_retry",
+      "group": "recovery",
+      "passed": true,
+      "terminal": "completed",
+      "correct": 3,
+      "requests": 3,
+      "dispatches": [
+        "mcp_lookup_datasheet",
+        "mcp_lookup_datasheet",
+        "mcp_simulate_lm358b_amplifier"
+      ],
+      "elapsed_ms": 5812
+    },
+    {
+      "case": "no_spice",
+      "group": "partial",
+      "passed": true,
+      "terminal": "partial",
+      "correct": 2,
+      "requests": 2,
+      "dispatches": [
+        "mcp_lookup_datasheet"
+      ],
+      "elapsed_ms": 3235
+    },
+    {
+      "case": "no_source",
+      "group": "stop",
+      "passed": true,
+      "terminal": "failed",
+      "correct": 0,
+      "requests": 0,
+      "dispatches": [],
+      "elapsed_ms": 1812
+    },
+    {
+      "case": "gain20",
+      "group": "stop",
+      "passed": true,
+      "terminal": "unsupported",
+      "correct": 0,
+      "requests": 0,
+      "dispatches": [],
+      "elapsed_ms": 0
+    }
+  ]
+}

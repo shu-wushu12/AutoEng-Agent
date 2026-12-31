@@ -1,10 +1,10 @@
 """Day 5.7：在仓库根目录运行 python -m examples.spice.lm358b_gain。"""
 
-import json
 from pathlib import Path
 
 import numpy as np
 
+from autoeng_agent.amplifier import gbw_row as read_gbw_row
 from autoeng_agent.amplifier import GAIN, Amplifier, measure_gain10, plot_amplifier
 from autoeng_agent.tools.bandwidth import estimate_hz, to_hz
 
@@ -15,13 +15,7 @@ OUTPUT = CACHE / "day57"
 
 
 def gbw_row(path: Path = TABLE) -> dict:
-    rows = json.loads(path.read_text(encoding="utf-8"))
-    matches = [r for r in rows if r["part"] == "LM358B" and r["symbol"] == "GBW"
-               and r["temperature"] == "TA = 25°C" and r["unit"] == "MHz"
-               and r["document"] == "SLOS068AB" and r["page"] == 6 and not r["condition"]]
-    if len(matches) != 1:
-        raise ValueError("不能唯一核实 SLOS068AB 第 6 页 LM358B 25°C 的典型 GBW")
-    return matches[0]
+    return read_gbw_row(path)
 
 
 def measure(*, external_load=True, dense=False, executable=None) -> Amplifier:

@@ -2,10 +2,10 @@
 
 import math
 import re
-from uuid import uuid4
 from zipfile import BadZipFile
 
 from autoeng_agent.exceptions import ToolArgumentError
+from autoeng_agent.spice_reports import amplifier_report, rc_report
 from autoeng_agent.spice import MeasurementError, SimulationError
 from .bandwidth import BandwidthTask, Goal, parse_goal
 
@@ -30,7 +30,7 @@ def schema(name, description, properties):
 def parse_experiment(question):
     """从原题锁定支持的工况，拒绝未识别的额外条件。"""
     text = re.sub(r"ngspice|spice|仿真|验证|核验|对比|理论|实际|生成|工程报告|报告|波特图|绘制|"
-                  r"给出|输出|分析|并|进行|使用|用|通过|请|和|与|做|帮我|根据|官方|两者之间的偏差|"
+                  r"给出|输出|分析|并|进行|使用|用|通过|请|和|与|做|帮我|根据|官方|两者之间的偏差|再使用|的偏差|"
                   r"[，,。！？\s]", " ", question, flags=re.I)
     # 删除连接词时保留数字边界，避免把“1 和 2”拼成 12。
     def compact(value):
@@ -57,17 +57,6 @@ def parse_experiment(question):
     if goal != Goal("LM358B", 10):
         return "当前运放仿真仅支持 LM358B 同相增益 10 的固定工况。请明确型号、同相增益和带宽。"
     return goal
-
-
-def save_report(cache, title, body, sweep, figure):
-    directory = cache / "reports" / uuid4().hex
-    directory.mkdir(parents=True)
-    sweep.save_csv(directory / "sweep.csv", unwrap=True)
-    figure.savefig(directory / "bode.png", dpi=150)
-    path = directory / "report.md"
-    path.write_text(f"# {title}\n\n{body}\n\n![波特图](bode.png)\n\n[扫频数据](sweep.csv)\n",
-                    encoding="utf-8")
-    return {"status": "measured", "answer": f"{title}\n{body}\n报告文件 {path.resolve()}"}
 
 
 def failure(exc, estimate=None):
@@ -119,22 +108,10 @@ class AmplifierTask(BandwidthTask):
             return {"status": "failed", "answer": self.answer(self.calculation) +
                     "\n未执行仿真。缺少 TI SLOM472 模型，请按 Day 5.6 准备 day56/slom472.zip。"}
         try:
-            from autoeng_agent.amplifier import measure_gain10, plot_amplifier
+            from autoeng_agent.amplifier import measure_gain10
 
             result = measure_gain10(archive, estimate)
-            s = result.sweep
-            body = (
-                f"## 数据手册与理论计算\n\n{self.answer(self.calculation)}\n\n"
-                "## TI 宏模型仿真\n\n"
-                "SLOM472C，LIB Rev. B，±2.5 V，25°C。Rf 9 kΩ，Rg 1 kΩ，"
-                "外接 10 kΩ，含反馈支路的等效负载约 5 kΩ。\n\n"
-                f"直流增益 {result.dc_gain:.6f} V/V，零输入输出 {result.outputs[-1]*1000:+.3f} mV。"
-                f"通带 {s.passband_gain:.6f} V/V，阈值 {s.passband_gain/math.sqrt(2):.6f} V/V。\n\n"
-                f"ngspice 测量 {s.ngspice_hz/1000:.3f} kHz，Python 插值 "
-                f"{s.interpolated_hz/1000:.6f} kHz，较理论估算偏差 {result.deviation_percent:+.2f}%。"
-                "两种提取共享一次扫频。偏差可能与单极点近似和负载有关，不能据此判定实物合格。"
-            )
-            return save_report(self.cache, "LM358B 同相放大器带宽核验", body, s, plot_amplifier(result))
+            return amplifier_report(self.cache, result, self.answer(self.calculation))
         except EXPECTED_ERRORS as exc:
             return failure(exc, estimate)
 
@@ -159,7 +136,7 @@ class RCTask:
                                         f"capacitance_farad={self.components[1]}")
         r, c = self.components
         try:
-            from autoeng_agent.bode import plot_bode, sweep_rc
+            from autoeng_agent.bode import sweep_rc
             from autoeng_agent.rc import rc_cutoff_hz
 
             theory = rc_cutoff_hz(r, c)
@@ -174,14 +151,6 @@ class RCTask:
                         "程序将扩大扫频范围。"
                     ) from exc
                 raise
-            error = abs(s.interpolated_hz / theory - 1) * 100
-            if not math.isclose(s.interpolated_hz, s.ngspice_hz, rel_tol=1e-4):
-                raise MeasurementError("交点不一致")
-            body = (f"R = {r:g} Ω，C = {c:g} F，理想电压源、输出空载。"
-                    f"扫频 {start:g} 至 {stop:g} Hz，{len(s.frequency_hz)} 个点。\n\n"
-                    f"理论值 1/(2πRC) = {theory:.6g} Hz，ngspice {s.ngspice_hz:.6g} Hz，"
-                    f"Python 插值 {s.interpolated_hz:.8g} Hz。相对误差 {error:.6g}%，"
-                    f"按 0.1% 数值容差{'通过' if error <= 0.1 else '超差'}。")
-            return save_report(self.cache, "RC 低通截止频率核验", body, s, plot_bode(s))
+            return rc_report(self.cache, r, c, s, start, stop, theory)
         except EXPECTED_ERRORS as exc:
             return failure(exc)

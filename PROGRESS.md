@@ -207,3 +207,68 @@
 - [x] [SPICE 综合评测](evals/spice.md) 实际调用 14/14，常规三步任务 2/2，异常恢复 3/3，工程报告 7/7。真实越界和故障注入分开记录。
 - [x] 整理架构、安装说明和变更日志。发布核对以 [双平台 CI](https://github.com/shu-wushu12/AutoEng-Agent/actions/workflows/tests.yml) 和 [发行附件](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.3.0) 为准。
 - [ ] 下一阶段优先增加独立题集与重复运行，记录成功率波动。单电源工作点异常仍需单独定位。
+
+## Day 6.1 · MCP 角色与工具消息
+
+- [x] [离线实验](examples/mcp/README.md) 使用 MCP 2025-11-25 工具消息，演示 Host、Client、Server、工具发现、参数转换、结果及错误分类。
+- [x] 复用 current_amps 与 dispatch，仅展示电流工具。12 V / 2200 Ω 得到 5.4545 mA，零电阻被拒绝。新增 4 项测试，本机完整测试 406 项通过。
+- 技术决策：教学示例与运行时代码隔离，当前不引入 SDK、不修改 Agent Loop，不变更 v0.3.0 发布版本。
+- [ ] Day 6.2 用官方 Python SDK 和 stdio 启动首个独立 MCP Server，复用电流工具并核验真实消息往返。
+
+## Day 6.2 · FastMCP 与 stdio 子进程
+
+- [x] 安装官方 mcp==1.30.0，使用可选 mcp 扩展，开发依赖含该扩展。沿用 FastMCP 1.x 教学接口。基础安装和 Agent Loop 保持不变。
+- [x] [实验记录](examples/mcp/README.md) 说明自动 Schema、额外参数检查和输入输出管道。真实客户端与独立服务协商 2025-11-25，发现 current_amps。实测 5.4545 mA、零电阻拒绝、同会话再次成功得到 5 mA。
+- [x] 原始 JSON-RPC 往返复核成功，关闭 stdin 后正常退出。新增真实子进程测试，本机 407 项通过，pip check 通过。
+- [ ] Day 6.3 将示例客户端封装成可复用组件，自动发现工具并将 inputSchema 转为模型可用的 parameters。后续再接入 Agent Loop。
+
+## Day 6.3 · MCP 客户端工程化
+
+- [x] [客户端](src/autoeng_agent/mcp_client.py) 封装 stdio、会话、初始化、分页发现、刷新及资源清理。按会话隔离动态注册表，用 mcp_ 前缀避免与本地同名工具冲突。转换为 Chat Completions 工具格式，保留输入约束。
+- [x] [实验](examples/mcp/README.md) 固定请求和真实 Ollama 请求都成功触发 FastMCP 工具，12 V / 2200 Ω 得 5.4545 mA。另验证子进程立即退出及初始化超时。
+- [x] 新增 21 项 Pytest 测试，覆盖 AsyncMock 分页、参数、冲突、取消、清理和真实子进程。本机全套 428 项通过，pip check 通过。
+- 当前仅连接一个可信服务，首次发现后手动刷新。未接入多轮 Agent Loop，未自动重试。基础包仍不强制安装 MCP。
+- [ ] Day 6.4 迁移功率和电阻计算工具，验证多工具发现、参数与数值一致性。同步更新 Day 6.2 的单工具测试和演示。
+
+## Day 6.4 · 三个直流工程工具接入 MCP
+
+- [x] 新增功率与正电阻适配器，原有计算函数和客户端发现逻辑保持不变。更新 Day 6.2、6.3 示例及测试以适应多工具服务。
+- [x] 用 BaseModel 保留电阻输出正数约束，协议测试覆盖实际 outputSchema。功率允许负值和零值。电阻非零、同号检查由原工程函数负责。
+- [x] [实验](examples/mcp/engineering_demo.py) 固定请求 3/3，真实 Qwen3.5:4B 选择 3/3，分别得到 0.25 A、3 W、48 Ω。三道独立单轮题，尚未接入多轮 Agent Loop。
+- [x] 新增 12 项测试。完整实机 Pytest 440 项通过，pip check 通过。[学习记录](examples/mcp/README.md)
+- [ ] Day 6.5 设计数据手册检索 MCP 服务，保留型号、参数、工况、证据页码及资料不足状态。
+
+## Day 6.5 · 数据手册 RAG MCP 服务
+
+- [x] 复现 PowerShell 新会话缺少 $py 导致的 BadExpression。MCP 教程改为直接调用虚拟环境，新增 run_engineering.cmd。直接命令和从子目录启动脚本均通过 3/3。
+- [x] [独立查表服务](src/autoeng_agent/mcp_datasheet.py) 复用原题解析、PDF、FAISS 和证据核验。首次有效查询延迟加载并按进程复用。使用嵌套 Pydantic 模型区分 verified、insufficient、clarify，运行故障单独返回工具错误。
+- [x] [实验](examples/mcp/README.md) 直接查表和真实 Qwen3.5:4B 生成请求均完成四题全字段对照。新增 6 项离线测试，完整实机 Pytest 446 项通过，pip check 通过。
+- [ ] Day 6.6 独立封装 SPICE 仿真服务，继续限制网表来源、工况及文件路径，并验证失败恢复和报告数据。Day 6.7 再统一接入 Agent Loop。
+
+## Day 6.6 · 独立 SPICE MCP 服务
+
+- [x] [服务](src/autoeng_agent/mcp_spice.py) 只暴露 RC 正数参数与 LM358B 固定增益 10 空参数工具。复用 Day 5 的 ngspice、TI 模型校验、工作点、扫频与数据手册表格。RC 预选频段，运放仅测量和报告偏差。
+- [x] [示例](examples/mcp/spice_demo.py) 在工作线程执行仿真，服务每进程限制一个任务。进程默认 15 秒，客户端多留 30 秒。验证超时与取消等待后并发保护。报告先暂存再发布，返回 Markdown、CSV、PNG 的本机路径。
+- [x] [测试](tests/test_mcp_spice.py) 五项离线加三项实机。两组 RC 截止频率约 159.158 Hz、1.59158 MHz，LM358B 约 142.248 kHz，较 120 kHz 偏差 +18.54%。逐点核对频率与复数响应。本机全套 454 项通过，pip check 通过。
+- [ ] Day 6.7 将三个服务接入 Agent Loop，设计多服务路由、已核验数据传递和错误恢复。当前仍由宿主直接请求仿真，尚未串联 RAG 服务。详见 [实验指南](examples/mcp/README.md)。
+
+## Day 6.7 · 异步 Agent Loop 与多服务集成
+
+- [x] [统一入口](src/autoeng_agent/mcp_agent.py) 使用 AsyncExitStack 管理三个 stdio 服务及六个 MCP 工具，按任务筛选。保留原同步入口。带宽估算复用宿主 checked_estimate。
+- [x] 通过 MCP 请求元数据传递原始证据位置、PDF 指纹和估算值，SPICE 复核本地表格，宿主再核验测量及报告。真实模型三轮得到 1.2 MHz、120 kHz、142.248 kHz 和 +18.54%。直流、独立查表、RC 也已实测。
+- [x] [恢复实验](examples/mcp/recovery_demo.py) 首轮注入越序调用，后续由真实模型恢复，实测第 5 轮完成。新增 26 项测试，完整实机 480 项通过，pip check 通过。[阅读与复现](examples/mcp/README.md)
+- [ ] Day 6.8 优先验证单服务不可用时的降级策略、取消和超时边界、执行轨迹及更多独立问题。当前每题建立三个连接，仿真不自动重放。
+
+## Day 6.8 · Agent 可靠性与异常恢复
+
+- [x] [按任务依赖降级](src/autoeng_agent/mcp_router.py)，底层默认严格启动。单服务启动故障注入搭配真实本地模型和其余服务，工程计算离线仍测得 142.248 kHz，SPICE 离线保留理论 120 kHz，查表离线在模型调用前停止。
+- [x] [每题策略与轨迹](src/autoeng_agent/core/reliability.py) 区分总预算、单次超时、模型纠错和只读重试。仿真不自动重放，保留证据核验。实测总超时和真实会话外部取消。同步 HTTP 线程可能延后退出。
+- [x] [分步实验](examples/mcp/day68.md) 与 [Mock 故障注入](tests/test_mcp_loop.py)。新增 21 项，启用 ngspice 全量 501 项通过，pip check 通过。
+- [ ] Day 6.9 建议固定多任务评测集，分别统计完整完成、部分完成、错误放行、只读恢复、重复仿真次数与延迟，再做发布前检查。暂无跨任务去重、会话内重连。
+
+## Day 6.9 · v0.4.0 多服务评测与发布
+
+- [x] [十题实机评测](evals/mcp.md) 覆盖三个服务与六个 MCP 工具。最终一轮工具 16/16、正常 5/5、恢复 2/2、部分 1/1、安全停止 2/2。P50 4110 ms，P95 5343 ms，仅作小样本基线。
+- [x] 复核报告归属、RC 工况和容差，修正被拒绝的批量工具请求漏计。任务 ID 绑定报告目录，单独使用 SPICE 服务时仍可生成独立报告。启用 ngspice 后 506 项通过。
+- [x] 更新 README、变更日志、版本号和复现实验。发布依据为 [同一提交的双平台 CI](https://github.com/shu-wushu12/AutoEng-Agent/actions/workflows/tests.yml) 和 [v0.4.0 发行附件](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.4.0)。
+- [ ] Day 7.1 建议先设计 SQLite 任务与轨迹存储，用持久化请求 ID 区分查询、重试和用户主动重新仿真。

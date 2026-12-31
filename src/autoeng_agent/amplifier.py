@@ -1,5 +1,6 @@
 """TI LM358B 同相增益 10 的固定电路及扫频分析。"""
 
+import json
 import math
 import re
 from dataclasses import dataclass
@@ -57,7 +58,19 @@ def check_bias(stdout: str, stderr: str) -> dict:
     return dc
 
 
-def measure_gain10(archive: Path, estimate: float, *, external_load=True, dense=False, executable=None) -> Amplifier:
+def gbw_row(path: Path) -> dict:
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    matches = [r for r in rows if r["part"] == "LM358B" and r["symbol"] == "GBW"
+               and r["temperature"] == "TA = 25°C" and r["unit"] == "MHz"
+               and r["document"] == "SLOS068AB" and r["page"] == 6 and not r["condition"]]
+    if len(matches) != 1:
+        raise ValueError("不能唯一核实 SLOS068AB 第 6 页 LM358B 25°C 的典型 GBW")
+    return matches[0]
+
+
+def measure_gain10(
+    archive: Path, estimate: float, *, external_load=True, dense=False, executable=None, timeout=15,
+) -> Amplifier:
     text = Path(__file__).with_name("lm358b_gain.cir").read_text(encoding="ascii")
     if not external_load:
         text = text.replace("RL out 0 10k\n", "")
@@ -67,7 +80,7 @@ def measure_gain10(archive: Path, estimate: float, *, external_load=True, dense=
         net = Path(folder) / "gain.cir"
         net.write_text(text, encoding="ascii")
         net.with_name(Path(MEMBER).name).write_bytes(read_model(archive))
-        proc = run_batch(net, executable=executable, pspice=True)
+        proc = run_batch(net, executable=executable, pspice=True, timeout=timeout)
         dc = check_bias(proc.stdout, proc.stderr)
         f, h = read_ac(net.with_name("ac.dat"))
     if len(f) != (7001 if dense else 1401) or not np.allclose(f[[0, -1]], [1, 1e7]):

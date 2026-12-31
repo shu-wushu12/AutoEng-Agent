@@ -8,7 +8,25 @@
 
 **试问「仿真 LM358B 同相放大器增益为 10 的闭环带宽，生成工程报告。」** 模型依次请求查表、估算和仿真。程序从 TI 手册第 6 页取得典型 GBW 1.2 MHz，算出 120 kHz。指定负载下，宏模型给出约 142.25 kHz。报告同时保留偏差、引用、波特图和 CSV，方便复查。
 
-[仿真入门](examples/spice/agent.md) · [真实评测与复现步骤](evals/spice.md) · [更新日志](CHANGELOG.md)
+[MCP 快速实验](examples/mcp/README.md) · [多服务评测](evals/mcp.md) · [仿真入门](examples/spice/agent.md) · [更新日志](CHANGELOG.md)
+
+## v0.4.0 · 异步 MCP Agent
+
+每题启动三个本地 stdio 服务，自动发现六个工具。模型选择动作，宿主管理依赖、传递证据并核验报告。原同步入口仍可独立使用。
+
+```text
+autoeng_agent.mcp_agent → core/mcp_loop.py ↔ Ollama
+                            ├─ estimate_bandwidth（宿主）
+                            ├─ core/reliability.py → 预算与 JSONL 轨迹
+                            └─ mcp_router.py → mcp_client.py → stdio
+                                ├─ engineering   电流、功率、电阻
+                                ├─ datasheet     PDF / FAISS 查表
+                                └─ spice         RC、LM358B 仿真与报告
+```
+
+查表失败时停止依赖该证据的任务。SPICE 离线时 LM358B 任务仍给出有出处的理论值，退出码为 2。仅对指定只读工具的暂时故障自动重试。已发送的仿真请求不会自动重放。每题报告目录与执行轨迹共用任务 ID。仅使用受信任的本地服务、索引和模型。
+
+[实机小样本](evals/mcp.md) 覆盖五道正常题、两项恢复、一项部分完成和两项安全停止。CI 在 Windows 与 Ubuntu 上验证离线行为，真实模型和 ngspice 单独在本地运行。
 
 ## 从问题到报告
 
@@ -36,7 +54,7 @@
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.3.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.4.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .\.venv\Scripts\python.exe -m autoeng_agent
 ```
@@ -45,7 +63,7 @@ ollama pull qwen3.5:4b
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install ./autoeng_agent-0.3.0-py3-none-any.whl
+.venv/bin/python -m pip install ./autoeng_agent-0.4.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .venv/bin/python -m autoeng_agent
 ```
@@ -55,7 +73,7 @@ ollama pull qwen3.5:4b
 在已下载 Wheel 的目录激活上述虚拟环境后，使用以下命令。PowerShell 下可用 curl.exe 代替 curl。仅在首次准备时下载手册。请核对 [TI 手册](https://www.ti.com/lit/ds/symlink/lm358.pdf) 的版本为 SLOS068AB。
 
 ```bash
-python -m pip install "./autoeng_agent-0.3.0-py3-none-any.whl[pdf,rag]"
+python -m pip install "./autoeng_agent-0.4.0-py3-none-any.whl[pdf,rag]"
 ollama pull qwen3-embedding:0.6b
 python -c "from pathlib import Path; Path('.autoeng-cache').mkdir(exist_ok=True)"
 curl -fSL https://www.ti.com/lit/ds/symlink/lm358.pdf -o .autoeng-cache/lm358.pdf
@@ -69,11 +87,29 @@ python -m autoeng_agent.datasheet_agent --trace
 激活虚拟环境并按 [ngspice 指南](examples/spice/README.md) 设置 AUTOENG_NGSPICE。RC 只需 Wheel 的 plot 扩展。LM358B 还需上面的 PDF 与 Embedding 模型，以及 [TI 模型](examples/spice/lm358b.md) 存放在当前目录下的 .autoeng-cache/day56/slom472.zip。安装全部仿真依赖后启动普通 CLI。
 
 ```bash
-python -m pip install "./autoeng_agent-0.3.0-py3-none-any.whl[plot,pdf,rag]"
+python -m pip install "./autoeng_agent-0.4.0-py3-none-any.whl[plot,pdf,rag]"
 python -m autoeng_agent
 ```
 
 先输入「仿真 RC 低通，R=1kΩ，C=1uF」。预期截止频率约 159 Hz。报告位于 .autoeng-cache/reports 下。
+
+### 用发布版运行多服务 Agent
+
+激活上面的虚拟环境，在下载目录安装扩展并启动 Ollama。直流题只需 mcp 扩展和聊天模型，未安装其他可选依赖时相应服务可能离线。
+
+```bash
+python -m pip install "./autoeng_agent-0.4.0-py3-none-any.whl[mcp,plot,pdf,rag]"
+python -X utf8 -m autoeng_agent.mcp_agent "12 V、48 Ω，求电流" --trace
+```
+
+完成前述手册、Embedding、ngspice 和宏模型准备后，在含 .autoeng-cache 的目录从 PDF 生成参数表，再运行默认 LM358B 任务。
+
+```bash
+python -X utf8 -c "import json,pathlib; from autoeng_agent.datasheet import parse_pdf; p=pathlib.Path('.autoeng-cache'); (p/'lm358.rows.json').write_text(json.dumps(parse_pdf(p/'lm358.pdf')), encoding='utf8')"
+python -X utf8 -m autoeng_agent.mcp_agent --trace --jsonl
+```
+
+结构化事件保存在 .autoeng-cache/traces。查看[故障实验](examples/mcp/day68.md)了解 --task-timeout、--read-retries 和取消的边界。
 
 ## 从源码开发
 

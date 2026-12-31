@@ -16,6 +16,10 @@ class SimulationError(AutoEngError):
     """网表或仿真器运行失败。"""
 
 
+class SimulationTimeout(SimulationError):
+    """ngspice 子进程超过运行时限。"""
+
+
 class MeasurementError(SimulationError):
     """进程结束，但未获得可信的截止频率。"""
 
@@ -62,7 +66,7 @@ def run_batch(
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
-        raise SimulationError(f"{path.name} 仿真超时，限制为 {timeout} 秒") from exc
+        raise SimulationTimeout(f"{path.name} 仿真超时，限制为 {timeout} 秒") from exc
     except OSError as exc:
         raise SimulationError(f"无法启动 ngspice：{exc}") from exc
 
