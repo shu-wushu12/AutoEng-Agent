@@ -42,6 +42,10 @@ jobs:
           wheels=(dist/*.whl)
           python -m pip install "${wheels[0]}"
           python -I -c "from autoeng_agent import run_agent; from importlib.metadata import version; print(version('autoeng-agent'))"
+          python -I -m autoeng_agent.projects --help
+          python -I -m autoeng_agent.history --help
+          python -I -m autoeng_agent.checkpoints --help
+          python -I -m autoeng_agent.sessions --help
           python -m pip check
 
       - name: Install the wheel with test dependencies
@@ -51,6 +55,7 @@ jobs:
           python -m pip install "${wheels[0]}[dev]"
           python -m pip check
           python -I -m autoeng_agent.datasheet_agent --help
+          python -I -m autoeng_agent.mcp_agent --help
 
       - name: Run offline tests
         run: python -m pytest -q

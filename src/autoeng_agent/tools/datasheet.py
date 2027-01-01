@@ -114,6 +114,11 @@ def lookup(question, query, index):
             f"（{query.temperature}，{query.unit or '手册原单位'}）。"
         )}
     row = verified[0]
+    return verified_result(row, query)
+
+
+def verified_result(row, query):
+    """格式化已经按型号、列、温度和来源核验过的参数行。"""
     return {
         "status": "verified", "part": row["part"], "symbol": row["symbol"],
         "parameter": row["parameter"], "limit": query.limit, "value": row[query.limit],

@@ -32,6 +32,14 @@ class RunTrace:
         self.run_id = uuid4().hex
         self.path = Path(directory) / f"{self.run_id}.jsonl" if directory else None
         self.events = []
+        self.report_verified = False
+        self.project = None
+        self.project_action = None
+        self.project_result = None
+        self.checkpoint = None
+        self.flush = None
+        self.sqlite_saved = False
+        self.event_sink = None
         self.started = time.monotonic()
 
     def emit(self, event, **fields):
@@ -40,6 +48,8 @@ class RunTrace:
                    elapsed_ms=round((time.monotonic() - self.started) * 1000),
                    event=event, **fields)
         self.events.append(row)
+        if self.event_sink is not None:
+            self.event_sink((row.copy(), self.report_verified, self.project_result))
         if self.path:
             try:
                 self.path.parent.mkdir(parents=True, exist_ok=True)

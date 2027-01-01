@@ -128,7 +128,9 @@ async def remote(cache, name, args):
 
 @pytest.mark.skipif(not NGSPICE, reason="需要 AUTOENG_NGSPICE")
 @pytest.mark.parametrize("r,c,start,stop", [(1000, 1e-6, 0.1, 1e5), (100, 1e-9, 1e-4, 1e9)])
-def test_real_rc(tmp_path, r, c, start, stop):
+def test_real_rc(tmp_path, r, c, start, stop, monkeypatch):
+    # clean_settings 清空了开发机环境。显式把同一程序交给本地计算与 MCP 子进程。
+    monkeypatch.setenv("AUTOENG_NGSPICE", NGSPICE)
     local = sweep_rc(r, c, start_hz=start, stop_hz=stop)
     result = asyncio.run(remote(tmp_path, RC, dict(resistance_ohm=r, capacitance_farad=c)))
     check_sweep(result, local, tmp_path)
@@ -138,7 +140,8 @@ def test_real_rc(tmp_path, r, c, start, stop):
 
 @pytest.mark.skipif(not NGSPICE or not (CACHE/"day56/slom472.zip").is_file()
                     or not (CACHE/"lm358.rows.json").is_file(), reason="需要 ngspice、TI 模型和本地参数表")
-def test_real_amp(tmp_path):
+def test_real_amp(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTOENG_NGSPICE", NGSPICE)
     (tmp_path / "day56").mkdir()
     for rel in ("day56/slom472.zip", "lm358.rows.json"):
         shutil.copyfile(CACHE / rel, tmp_path / rel)

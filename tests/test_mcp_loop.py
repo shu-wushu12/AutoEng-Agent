@@ -16,6 +16,8 @@ from autoeng_agent.exceptions import (
     AgentError, MaxRoundsExceededError, ModelResponseError, RetryLimitExceededError, ToolExecutionError,
 )
 from autoeng_agent.core.reliability import Policy, RunTrace
+from autoeng_agent.database import open_database
+from autoeng_agent.history import history
 from autoeng_agent.mcp_client import MCPClientError, MCPTransientError, request
 from autoeng_agent.mcp_router import Router, connect_services
 from autoeng_agent.mcp_spice import create_server
@@ -82,6 +84,25 @@ def run(tmp_path, replies, question=DEFAULT, **limits):
     with patch("autoeng_agent.core.mcp_loop.chat", side_effect=replies) as chat:
         answer = asyncio.run(run_mcp_agent(question, cache=tmp_path, settings=Settings(**limits)))
     return answer, chat
+
+
+@pytest.mark.parametrize("same_source", [True, False])
+def test_project_handoff(lab, tmp_path, monkeypatch, same_source):
+    from autoeng_agent.projects import Evidence, create_project, inspect_project
+    source = Evidence(("a" if same_source else "b") * 64, 31, 1200000)
+    monkeypatch.setattr("autoeng_agent.projects.read_evidence", lambda cache: source)
+    project = create_project(tmp_path, "LM358B")
+    with patch("autoeng_agent.core.mcp_loop.chat", side_effect=[FIND, ESTIMATE, SIMULATE]):
+        run_project = run_mcp_agent("验证项目", cache=tmp_path, project_id=project.project_id)
+        if same_source:
+            assert "142.248" in asyncio.run(run_project)
+            lab[2].dispatch.assert_awaited_once()
+            assert "142.248" in inspect_project(tmp_path, project.project_id)[2]
+        else:
+            with pytest.raises(AgentError, match="项目修订"):
+                asyncio.run(run_project)
+            lab[2].dispatch.assert_not_awaited()
+            assert "暂无已核验" in inspect_project(tmp_path, project.project_id)[2]
 
 
 def test_handoff_and_messages(lab, tmp_path):
@@ -288,7 +309,8 @@ def test_degraded_startup(clients, tmp_path, offline, expected):
     with inject_services(clients, closed, offline), patch(
         "autoeng_agent.core.mcp_loop.chat", side_effect=[FIND, ESTIMATE, SIMULATE]
     ) as chat:
-        coro = run_mcp_agent(DEFAULT, cache=tmp_path, journal=journal, policy=Policy(startup_timeout=.02))
+        coro = run_mcp_agent(DEFAULT, cache=tmp_path, journal=journal, sqlite=True,
+                             policy=Policy(startup_timeout=.02))
         if expected == "failed":
             with pytest.raises(MCPClientError, match="datasheet"):
                 asyncio.run(coro)
@@ -311,6 +333,12 @@ def test_degraded_startup(clients, tmp_path, offline, expected):
     assert [r["seq"] for r in rows] == list(range(1, len(rows) + 1))
     assert {r["run_id"] for r in rows} == {journal.run_id}
     assert sum(r["event"] == "offline" for r in rows) == 1
+    with open_database(tmp_path / "history.sqlite3") as db:
+        stored = history(db, run_id=journal.run_id)
+    assert stored["status"] == expected
+    assert [r["event"] for r in stored["events"]] == [r["event"] for r in rows]
+    assert bool(stored["report_relpath"]) == (expected == "completed")
+    assert "private details" not in str(stored)
 
 
 def test_transient_read_recovery(lab, tmp_path):
@@ -358,7 +386,8 @@ def test_cancel_or_deadline(clients, tmp_path, external):
 
         clients[2].dispatch.side_effect = hang
         policy = Policy(task_timeout=5 if external else .2)
-        task = asyncio.create_task(run_mcp_agent(DEFAULT, cache=tmp_path, journal=journal, policy=policy))
+        task = asyncio.create_task(run_mcp_agent(DEFAULT, cache=tmp_path, journal=journal,
+                                                 policy=policy, sqlite=True))
         if external:
             await asyncio.wait_for(started.wait(), timeout=2)
             task.cancel()
@@ -375,6 +404,8 @@ def test_cancel_or_deadline(clients, tmp_path, external):
         asyncio.run(exercise())
     assert closed == ["spice", "datasheet", "engineering"]
     assert journal.events[-1]["event"] == ("cancelled" if external else "timed_out")
+    with open_database(tmp_path / "history.sqlite3") as db:
+        assert history(db)[0]["status"] == journal.events[-1]["event"]
     clients[2].dispatch.assert_awaited_once()
 
 

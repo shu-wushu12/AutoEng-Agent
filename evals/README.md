@@ -1,4 +1,10 @@
-# Day 4 · 运放参数检索对照实验
+# AutoEng-Agent 评测
+
+- [Day 7 · 持久化、会话与工程恢复](../examples/day79.md)
+- [Day 6 · MCP 工具与故障注入](mcp.md)
+- [Day 5 · SPICE 仿真](spice.md)
+
+## Day 4 · 运放参数检索对照实验
 
 ## Day 4.9 · v0.2.0 发布回归
 

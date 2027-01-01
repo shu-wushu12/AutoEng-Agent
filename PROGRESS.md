@@ -271,4 +271,69 @@
 - [x] [十题实机评测](evals/mcp.md) 覆盖三个服务与六个 MCP 工具。最终一轮工具 16/16、正常 5/5、恢复 2/2、部分 1/1、安全停止 2/2。P50 4110 ms，P95 5343 ms，仅作小样本基线。
 - [x] 复核报告归属、RC 工况和容差，修正被拒绝的批量工具请求漏计。任务 ID 绑定报告目录，单独使用 SPICE 服务时仍可生成独立报告。启用 ngspice 后 506 项通过。
 - [x] 更新 README、变更日志、版本号和复现实验。发布依据为 [同一提交的双平台 CI](https://github.com/shu-wushu12/AutoEng-Agent/actions/workflows/tests.yml) 和 [v0.4.0 发行附件](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.4.0)。
-- [ ] Day 7.1 建议先设计 SQLite 任务与轨迹存储，用持久化请求 ID 区分查询、重试和用户主动重新仿真。
+- [x] Day 7.1 先设计 SQLite 运行与轨迹存储。持久化请求 ID 与仿真去重留到 Day 7.8。
+
+## Day 7.1 · SQLite 基础与运行记录设计
+
+- [x] [标准库建表](src/autoeng_agent/database.py) 复用 RunTrace 的 run_id 和 seq，建立 runs、run_events、外键、状态与时间索引。报告只留可空相对路径。
+- [x] [离线实验](examples/day71.md) 在独立练习库模拟 started → unsupported，关闭后重新连接并联表查询。实测使用 runs_status_started 索引，完整性检查通过，无外键违规。
+- [x] [新增 9 项测试](tests/test_database.py)，启用 ngspice 后全量 515 项通过，pip check 通过。未改 Agent、MCP、JSONL 或版本号。当前无自动入库、历史导入、会话记忆和断点恢复。
+- [x] Day 7.2 练习参数化 CRUD、游标、提交与回滚，重点观察有子事件时删除运行的行为。
+
+## Day 7.2 · Python SQLite CRUD
+
+- [x] [实验指南](examples/day72.md) 与 [临时库示例](examples/sqlite_crud.py) 复用两张表和 RunTrace，模拟 running → unsupported，演示参数绑定、游标、条件更新、提交和回滚。
+- [x] 验证父记录受外键保护，按 run_id 先删事件再删运行。模拟事件主键冲突，确认状态更新一并回滚。未接入真实 Agent，未改变已有库结构。
+- [x] [新增 8 项测试](tests/test_sqlite_crud.py)，启用 ngspice 后全量 523 项通过。
+- [x] Day 7.3 区分 Session、Task、Message 与一次运行，设计数据模型、Repository 和结构升级策略。
+
+## Day 7.3 · 会话、任务、消息与 Repository
+
+- [x] [数据模型及 Repository](src/autoeng_agent/repository.py) 使用 Session、TaskRecord、Message。会话按消息 ID 回读可见文本，任务关联多次运行，事务由调用方管理。未改 Agent Loop，未自动存储消息。
+- [x] [结构升级](src/autoeng_agent/database.py) 使用 PRAGMA user_version 0 → 1。实测 Day 7.1 原库副本的 1 条运行和 2 条事件保持一致，原库哈希未变。索引冲突测试验证 DDL 回滚。
+- [x] [实验指南](examples/day73.md) 和 [两轮模拟会话](examples/session_demo.py)。新增 13 项测试，SQLite 相关 30 项通过，启用 ngspice 后全量 536 项通过，pip check 通过。
+- [x] Day 7.4 接入 RunTrace，保留 JSONL，区分运行状态和执行事件，设计工具元数据白名单、报告关联与历史查询。
+
+## Day 7.4 · Agent 执行轨迹持久化
+
+- [x] [可选 SQLite 记录](src/autoeng_agent/trace_store.py) 使用队列和工作线程按序写入，结构版本 2。终态与最后事件一起提交，数据库失败停止本次记录，不重放工具。未自动存储对话。
+- [x] [只读查询](src/autoeng_agent/history.py) 支持最近运行、状态筛选、单次轨迹和按终态、异常类型统计耗时。[复现实验](examples/day74.md)
+- [x] Qwen3.5:4B 与 ngspice 实测 LM358B 142.248 kHz、RC 159.15814 Hz。两次运行共 30 条事件，SQLite 保留字段与 JSONL 逐条一致，报告路径均存在。
+- [x] 新增 7 项测试，扩展降级与取消断言。启用 ngspice 全量 543 项通过，pip check 通过。写入中断可能遗留 running，不能推断外部操作是否完成。
+- [x] Day 7.5 设计用户显式启用的会话消息留存、上下文预算、历史恢复、隔离与清除，继续区分历史消息与可信工程证据。
+
+## Day 7.5 · 多轮对话与会话记忆
+
+- [x] [会话入口与实验](examples/day75.md) 显式 --new-session / --session ID，按任务绑定轨迹，原题与可见答复明文成对提交。最多 8 对，默认历史预算 1024，按 UTF-8 字节加余量估算。可列出、查看和清除指定会话，保留运行与报告。
+- [x] [直流追问](src/autoeng_agent/tools/session_dc.py) 从用户历次输入重建受支持的工况，每步限制工具、检查参数、复算结果。查表与仿真不继承历史证据。不提供通用对话摘要或任意电路推理。
+- [x] [跨进程实机评测](evals/session_memory.py) qwen3.5:4b 四场景通过，0.25 A、空会话要求补参、3 W、改为 24 Ω 后 6 W。初版出现越序调用，改为每轮只提示当前步骤，两次功率追问各纠错一次。新增 13 项离线测试，启用 ngspice 全量 556 项通过，pip check 通过。
+- [x] Day 7.6 设计工程项目记忆，区分用户约束、工具计算、可核验证据和历史消息，明确版本及失效条件。
+
+## Day 7.6 · LM358B 工程项目记忆
+
+- [x] [实验步骤](examples/day76.md) 与 [项目模块](src/autoeng_agent/projects.py)。设计采用追加修订，项目独立于会话，计算值从参数推导。运行绑定启动时修订，读取时复核本地手册、参数行及报告文件摘要。
+- [x] 数据库结构 2 → 3，升级前后原有 5 表逐行一致。实机 Qwen3.5:4B 与 ngspice 验证 v1 增益 10 得 142.248 kHz，另一会话读取同一报告。v2 增益 20 推导 Rf 19 kΩ、估算 60 kHz，验证请求只产生 started 和 unsupported。
+- [x] 新增 19 项项目测试，启用 ngspice 全量 575 项通过，pip check 通过。当前只有 LM358B 同相 25°C 设计模板，SPICE 仅支持原固定工况，未实现自动恢复或重放。
+- [x] Day 7.7 设计 Checkpoint，区分已完成步骤、可重新验证的步骤和外部执行结果未知的步骤，保护工程副作用。
+
+## Day 7.7 · Checkpoint 与任务恢复
+
+- [x] [跨进程实验](examples/day77.md) 与 [检查点模块](src/autoeng_agent/checkpoints.py)。数据库结构 3 → 4。显式开启固定工况项目验证检查点，按修订和本地证据复核，接续生成独立运行。有后继的父运行不能再次接续。
+- [x] Qwen3.5:4B 实机在估算 120 kHz 后暂停，新进程复核后仅发送一次 SPICE 请求，ngspice 得到 142.248 kHz。发送前必须提交 spice_unknown，结果未知时禁止自动重放。
+- [x] [14 项专项测试](tests/test_checkpoints.py) 覆盖跨进程强制退出、回包丢失、写入失败、重复接续和 CLI 等。启用 ngspice 全量 589 项通过，pip check、SQLite 完整性与外键检查通过。
+- [x] Day 7.8 设计持久化幂等性，区分跨运行的请求 ID 与单次执行的 run_id，处理重复请求及未确认结果。
+
+## Day 7.8 · 持久化幂等性
+
+- [x] [实验指南](examples/day78.md) 与 [结果复核](src/autoeng_agent/idempotency.py)。SQLite 4 → 5。显式请求 ID 限同一库内的 LM358B 固定工况验证。首次登记和 started 同事务，接续时更新映射，项目或修订冲突、证据异常、仿真结果未知均拒绝重发。
+- [x] Qwen3.5:4B 与 ngspice 实机。第一请求在模型服务和模型目录故障后接续成功，4 次运行共 1 次 SPICE 分发。第二请求双进程并发共 1 次分发，均测得 142.248 kHz。重查第一请求仍命中原报告。
+- [x] 新增 16 项测试，并扩展独立进程强退测试。检查点与幂等性共 30 项通过，全量 605 项通过。pip check、SQLite 完整性及外键检查通过。
+- [x] Day 7.9 综合评测与 v0.5.0 准备，覆盖故障注入、数据一致性、性能、代码审查、打包及独立安装验证。
+
+## Day 7.9 · 综合评测与 v0.5.0
+
+- [x] [实验与发布步骤](examples/day79.md) 和 [隔离评测](evals/persistence.py)。本机 200 次保存问答 P50/P95 为 3.0790/3.6288 ms，热连接读取最近八对为 0.0703/0.0760 ms。
+- [x] 本地会话 4/4，MCP 10/10，工具 16/16。临时工程三次命令只产生两个运行，一次查表和一次 SPICE 分发，测量 142.248 kHz，重复请求返回原报告。
+- [x] 修复历史测量异常时的采纳风险。项目摘要与复用入口共用数值和文件复核。新增五项损坏测试与两项评测脚本测试，本地全量 612 项通过。
+- [x] 独立环境首次验证发现三项 MCP 仿真测试依赖开发环境的 ngspice.txt。仅在这三项显式选择的实机用例中恢复 AUTOENG_NGSPICE，保持其他测试的配置隔离。
+- 发布流程见 [Test and build](https://github.com/shu-wushu12/AutoEng-Agent/actions/workflows/tests.yml) 和 [v0.5.0](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.5.0)。正式发布时间以 GitHub 为准。

@@ -10,7 +10,21 @@
 
 [MCP 快速实验](examples/mcp/README.md) · [多服务评测](evals/mcp.md) · [仿真入门](examples/spice/agent.md) · [更新日志](CHANGELOG.md)
 
-## v0.4.0 · 异步 MCP Agent
+## v0.5.0 · 本地记忆与任务恢复
+
+通过 MCP Agent 显式启用 SQLite 持久化。默认单次问答不保存对话。项目验证支持在查表或估算后接续，重复提交同一请求可复核并复用原报告。[跨进程实验与评测](examples/day79.md) 提供可复现命令和适用范围。
+
+| 目标 | 命令参数 | 保存内容 |
+| --- | --- | --- |
+| 记录执行过程 | `--sqlite` | 运行摘要、筛选后的工具事件 |
+| 继续直流追问 | `--new-session` 或 `--session ID` | 任务、明文问答、轨迹 |
+| 查看或验证设计 | `--project ID` | 运行关联的项目修订、核验后的测量与报告摘要 |
+| 暂停和接续验证 | `--pause-after estimate`，然后 `--resume RUN_ID` | 父子运行、最后提交的阶段 |
+| 同一请求去重 | `--request-id ID` | 请求与当前运行的映射，自动开启检查点 |
+
+本地库默认为 `.autoeng-cache/history.sqlite3`，首次初始化时按需升级到结构版本 5。升级前可在所有进程关闭后备份整个缓存目录。请勿公开上传缓存。清除会话保留独立运行与报告。检查点和幂等键限同一库内的 LM358B 固定工况验证，仿真结果未知时需要人工核对。
+
+### MCP 工具调用
 
 每题启动三个本地 stdio 服务，自动发现六个工具。模型选择动作，宿主管理依赖、传递证据并核验报告。原同步入口仍可独立使用。
 
@@ -54,7 +68,7 @@ autoeng_agent.mcp_agent → core/mcp_loop.py ↔ Ollama
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.4.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.5.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .\.venv\Scripts\python.exe -m autoeng_agent
 ```
@@ -63,7 +77,7 @@ ollama pull qwen3.5:4b
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install ./autoeng_agent-0.4.0-py3-none-any.whl
+.venv/bin/python -m pip install ./autoeng_agent-0.5.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .venv/bin/python -m autoeng_agent
 ```
@@ -73,7 +87,7 @@ ollama pull qwen3.5:4b
 在已下载 Wheel 的目录激活上述虚拟环境后，使用以下命令。PowerShell 下可用 curl.exe 代替 curl。仅在首次准备时下载手册。请核对 [TI 手册](https://www.ti.com/lit/ds/symlink/lm358.pdf) 的版本为 SLOS068AB。
 
 ```bash
-python -m pip install "./autoeng_agent-0.4.0-py3-none-any.whl[pdf,rag]"
+python -m pip install "./autoeng_agent-0.5.0-py3-none-any.whl[pdf,rag]"
 ollama pull qwen3-embedding:0.6b
 python -c "from pathlib import Path; Path('.autoeng-cache').mkdir(exist_ok=True)"
 curl -fSL https://www.ti.com/lit/ds/symlink/lm358.pdf -o .autoeng-cache/lm358.pdf
@@ -87,7 +101,7 @@ python -m autoeng_agent.datasheet_agent --trace
 激活虚拟环境并按 [ngspice 指南](examples/spice/README.md) 设置 AUTOENG_NGSPICE。RC 只需 Wheel 的 plot 扩展。LM358B 还需上面的 PDF 与 Embedding 模型，以及 [TI 模型](examples/spice/lm358b.md) 存放在当前目录下的 .autoeng-cache/day56/slom472.zip。安装全部仿真依赖后启动普通 CLI。
 
 ```bash
-python -m pip install "./autoeng_agent-0.4.0-py3-none-any.whl[plot,pdf,rag]"
+python -m pip install "./autoeng_agent-0.5.0-py3-none-any.whl[plot,pdf,rag]"
 python -m autoeng_agent
 ```
 
@@ -98,7 +112,7 @@ python -m autoeng_agent
 激活上面的虚拟环境，在下载目录安装扩展并启动 Ollama。直流题只需 mcp 扩展和聊天模型，未安装其他可选依赖时相应服务可能离线。
 
 ```bash
-python -m pip install "./autoeng_agent-0.4.0-py3-none-any.whl[mcp,plot,pdf,rag]"
+python -m pip install "./autoeng_agent-0.5.0-py3-none-any.whl[mcp,plot,pdf,rag]"
 python -X utf8 -m autoeng_agent.mcp_agent "12 V、48 Ω，求电流" --trace
 ```
 
@@ -110,6 +124,26 @@ python -X utf8 -m autoeng_agent.mcp_agent --trace --jsonl
 ```
 
 结构化事件保存在 .autoeng-cache/traces。查看[故障实验](examples/mcp/day68.md)了解 --task-timeout、--read-retries 和取消的边界。
+
+## 本地持久化实验
+
+[Day 7.1 · SQLite 离线实验](examples/day71.md) 使用独立练习库学习运行记录和事件查询。现有 Agent 入口仍按原方式记录轨迹。
+
+[Day 7.2 · Python SQLite CRUD](examples/day72.md) 在临时库练习增删改查、游标、事务回滚和外键约束。
+
+[Day 7.3 · 会话、任务与消息](examples/day73.md) 用临时库学习 Repository、运行归属和旧库升级。会话保存需显式开启。
+
+[Day 7.4 · 运行轨迹持久化](examples/day74.md) 在源码版 MCP Agent 上添加 `--sqlite` 可记录本地运行历史，支持同时启用 `--jsonl`。运行 `python -m autoeng_agent.history --stats` 查询状态与耗时，使用 `--run-id ID` 查看单次事件。默认不开启数据库记录。
+
+[Day 7.5 · 跨进程会话](examples/day75.md) 使用 `--new-session` 新建、`--session ID` 追问。会话模式在本机明文保存问答并记录 SQLite 轨迹。支持受约束的直流追问，查表和仿真仍需完整条件。使用 `python -m autoeng_agent.sessions` 列出 ID，清除范围见实验指南。
+
+[Day 7.6 · LM358B 项目记忆](examples/day76.md) 使用 `python -m autoeng_agent.projects create "运放实验"` 创建设计。通过 `--project ID` 查看或验证指定修订的当前设计。项目可跨会话读取，旧报告仅归属原修订，仿真仍限固定增益 10 工况。
+
+[Day 7.7 · Checkpoint 与任务恢复](examples/day77.md) 在固定工况的「验证项目」命令中加 `--checkpoint`，或用 `--pause-after estimate` 练习暂停。运行 `python -m autoeng_agent.checkpoints` 查看进度。确认原进程已停止后，可用 `python -m autoeng_agent.mcp_agent --resume RUN_ID` 接续安全阶段。仿真可能已发出时禁止重放。
+
+[Day 7.8 · 持久化幂等性](examples/day78.md) 在独立的「验证项目」命令中加 `--request-id ID` 自动开启检查点。同一数据库内重试沿用原 ID，已完成时核验并复用原报告。确认需要重新测量才换新 ID。请勿在 ID 中填写敏感信息。
+
+[Day 7.9 · 综合评测](examples/day79.md) 在临时库中测试写入、读取和跨进程恢复，给出打包与独立安装验证步骤。
 
 ## 从源码开发
 
