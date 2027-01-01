@@ -336,4 +336,5 @@
 - [x] 本地会话 4/4，MCP 10/10，工具 16/16。临时工程三次命令只产生两个运行，一次查表和一次 SPICE 分发，测量 142.248 kHz，重复请求返回原报告。
 - [x] 修复历史测量异常时的采纳风险。项目摘要与复用入口共用数值和文件复核。新增五项损坏测试与两项评测脚本测试，本地全量 612 项通过。
 - [x] 独立环境首次验证发现三项 MCP 仿真测试依赖开发环境的 ngspice.txt。仅在这三项显式选择的实机用例中恢复 AUTOENG_NGSPICE，保持其他测试的配置隔离。
+- [x] 首轮 CI 的 Ubuntu 通过，Windows 在隔离模式下使用 CP1252 打印中文帮助失败。在工作流的隔离命令显式指定 UTF-8。
 - 发布流程见 [Test and build](https://github.com/shu-wushu12/AutoEng-Agent/actions/workflows/tests.yml) 和 [v0.5.0](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.5.0)。正式发布时间以 GitHub 为准。

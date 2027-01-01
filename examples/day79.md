@@ -81,15 +81,15 @@ $clean = "$work\clean\Scripts\python.exe"
 $wheel = (Get-ChildItem "$work\*.whl").FullName
 & $clean -m pip install $wheel
 & $clean -I -c "from importlib.metadata import version; print(version('autoeng-agent'))"
-& $clean -I -m autoeng_agent.projects --help
-& $clean -I -m autoeng_agent.history --help
+& $clean -I -X utf8 -m autoeng_agent.projects --help
+& $clean -I -X utf8 -m autoeng_agent.history --help
 & $clean -m pip check
 & $clean -m pip install "${wheel}[dev]"
-& $clean -I -m autoeng_agent.mcp_agent --help
+& $clean -I -X utf8 -m autoeng_agent.mcp_agent --help
 & $clean -m pytest -q
 ```
 
-默认 build 先制作源码包，再从源码包构建 Wheel。全新虚拟环境可以发现开发环境中已经安装的隐式依赖。-I 排除当前目录和用户环境对模块查找的影响。基础包只依赖标准库，MCP 和 PDF 等需要对应扩展。
+默认 build 先制作源码包，再从源码包构建 Wheel。全新虚拟环境可以发现开发环境中已经安装的隐式依赖。-I 排除当前目录和用户环境对模块查找的影响。-I 也会忽略 PYTHONUTF8，显式加 -X utf8 可在 Windows 的重定向输出中打印中文帮助。基础包只依赖标准库，MCP 和 PDF 等需要对应扩展。
 
 ## 5. 发布检查
 
