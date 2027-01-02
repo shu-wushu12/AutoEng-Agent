@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "step_id": "lookup_a",
+      "tool": "mcp_lookup_datasheet",
+      "arguments": {"question": "LM358B 在 25°C 的典型 GBW 是多少 MHz？"}
+    },
+    {
+      "step_id": "lookup_b",
+      "tool": "mcp_lookup_datasheet",
+      "arguments": {"question": "LM358B 在 25°C 的典型 GBW 是多少 MHz？"}
+    },
+    {
+      "step_id": "estimate_a",
+      "tool": "estimate_bandwidth",
+      "inputs": {"evidence": {"from_step": "lookup_a"}}
+    },
+    {
+      "step_id": "estimate_b",
+      "tool": "estimate_bandwidth",
+      "inputs": {"evidence": {"from_step": "lookup_b"}}
+    },
+    {
+      "step_id": "simulate_a",
+      "tool": "mcp_simulate_lm358b_amplifier",
+      "inputs": {
+        "evidence": {"from_step": "lookup_a"},
+        "estimate": {"from_step": "estimate_a"}
+      }
+    },
+    {
+      "step_id": "simulate_b",
+      "tool": "mcp_simulate_lm358b_amplifier",
+      "inputs": {
+        "evidence": {"from_step": "lookup_b"},
+        "estimate": {"from_step": "estimate_b"}
+      },
+      "depends_on": ["simulate_a"]
+    }
+  ]
+}

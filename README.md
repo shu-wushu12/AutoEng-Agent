@@ -10,6 +10,21 @@
 
 [MCP 快速实验](examples/mcp/README.md) · [多服务评测](evals/mcp.md) · [仿真入门](examples/spice/agent.md) · [更新日志](CHANGELOG.md)
 
+## v0.6.0 · 工作流与可靠执行
+
+[综合评测与架构审查](examples/day89.md) · [评测脚本](evals/workflow_release.py) · [实机基线](evals/workflow-baseline.json)
+
+基础包可离线检查 DAG 和计划。双 RC 执行需要 MCP、绘图扩展和本机 ngspice。默认预览不启动仿真，实际运行需加 --run。从 [v0.6.0 发布页](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.6.0) 下载 Wheel，在下载目录执行以下命令。
+
+```powershell
+python -m pip install "./autoeng_agent-0.6.0-py3-none-any.whl[mcp,plot]"
+python -m autoeng_agent.workflow --dag
+python -m autoeng_agent.plan --json
+python -m autoeng_agent.rc_batch --run --jobs 2 --checkpoint --trace
+```
+
+检查点仅覆盖内置双 RC 批次。保留批次 ID，在同一缓存目录使用 `python -m autoeng_agent.rc_batch --run --resume ID` 核对结果。若出现 spice_unknown，请先人工核对报告。外部 JSON 仅供离线检查。
+
 ## v0.5.0 · 本地记忆与任务恢复
 
 通过 MCP Agent 显式启用 SQLite 持久化。默认单次问答不保存对话。项目验证支持在查表或估算后接续，重复提交同一请求可复核并复用原报告。[跨进程实验与评测](examples/day79.md) 提供可复现命令和适用范围。
@@ -60,7 +75,7 @@ autoeng_agent.mcp_agent → core/mcp_loop.py ↔ Ollama
 
 例如，给定 12 V 和 2200 Ω，模型可以先请求电流工具，再把电流交给功率工具。用欧姆定律可独立复核结果，电流约 5.45 mA，功率约 65.45 mW。工具基于理想直流电阻模型，输出需要人工核对。
 
-## 安装发布版
+## 安装 v0.6.0
 
 先安装 Python 3.12 和 Ollama，从 [GitHub Releases](https://github.com/shu-wushu12/AutoEng-Agent/releases) 下载 Wheel。在下载目录中按系统选择命令。
 
@@ -68,7 +83,7 @@ autoeng_agent.mcp_agent → core/mcp_loop.py ↔ Ollama
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.5.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install .\autoeng_agent-0.6.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .\.venv\Scripts\python.exe -m autoeng_agent
 ```
@@ -77,7 +92,7 @@ ollama pull qwen3.5:4b
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install ./autoeng_agent-0.5.0-py3-none-any.whl
+.venv/bin/python -m pip install ./autoeng_agent-0.6.0-py3-none-any.whl
 ollama pull qwen3.5:4b
 .venv/bin/python -m autoeng_agent
 ```
@@ -87,7 +102,7 @@ ollama pull qwen3.5:4b
 在已下载 Wheel 的目录激活上述虚拟环境后，使用以下命令。PowerShell 下可用 curl.exe 代替 curl。仅在首次准备时下载手册。请核对 [TI 手册](https://www.ti.com/lit/ds/symlink/lm358.pdf) 的版本为 SLOS068AB。
 
 ```bash
-python -m pip install "./autoeng_agent-0.5.0-py3-none-any.whl[pdf,rag]"
+python -m pip install "./autoeng_agent-0.6.0-py3-none-any.whl[pdf,rag]"
 ollama pull qwen3-embedding:0.6b
 python -c "from pathlib import Path; Path('.autoeng-cache').mkdir(exist_ok=True)"
 curl -fSL https://www.ti.com/lit/ds/symlink/lm358.pdf -o .autoeng-cache/lm358.pdf
@@ -101,7 +116,7 @@ python -m autoeng_agent.datasheet_agent --trace
 激活虚拟环境并按 [ngspice 指南](examples/spice/README.md) 设置 AUTOENG_NGSPICE。RC 只需 Wheel 的 plot 扩展。LM358B 还需上面的 PDF 与 Embedding 模型，以及 [TI 模型](examples/spice/lm358b.md) 存放在当前目录下的 .autoeng-cache/day56/slom472.zip。安装全部仿真依赖后启动普通 CLI。
 
 ```bash
-python -m pip install "./autoeng_agent-0.5.0-py3-none-any.whl[plot,pdf,rag]"
+python -m pip install "./autoeng_agent-0.6.0-py3-none-any.whl[plot,pdf,rag]"
 python -m autoeng_agent
 ```
 
@@ -112,7 +127,7 @@ python -m autoeng_agent
 激活上面的虚拟环境，在下载目录安装扩展并启动 Ollama。直流题只需 mcp 扩展和聊天模型，未安装其他可选依赖时相应服务可能离线。
 
 ```bash
-python -m pip install "./autoeng_agent-0.5.0-py3-none-any.whl[mcp,plot,pdf,rag]"
+python -m pip install "./autoeng_agent-0.6.0-py3-none-any.whl[mcp,plot,pdf,rag]"
 python -X utf8 -m autoeng_agent.mcp_agent "12 V、48 Ω，求电流" --trace
 ```
 
@@ -146,6 +161,22 @@ python -X utf8 -m autoeng_agent.mcp_agent --trace --jsonl
 [Day 7.9 · 综合评测](examples/day79.md) 在临时库中测试写入、读取和跨进程恢复，给出打包与独立安装验证步骤。
 
 ## 从源码开发
+
+[Day 8.1 · 工作流与任务规划](examples/day81.md) 运行 `python -m autoeng_agent.workflow`，离线查看 LM358B 三步计划。也可传入 `"仿真 RC 低通，R=1kΩ，C=1uF"`。预览与 MCP Agent 共用步骤定义，预览不启动服务、不创建运行记录。
+
+[Day 8.2 · Python 图与 DAG](examples/day82.md) 用 `python -m autoeng_agent.workflow --dag` 查看邻接表、入度、出度和拓扑分层。用 `python -m examples.dag_demo` 离线推演分支和汇合。真实 Agent 仍逐步执行。
+
+[Day 8.3 · 结构化任务计划](examples/day83.md) 用 `python -m autoeng_agent.plan --json` 输出内置计划，用 `python -m autoeng_agent.plan --load examples/day83.json` 离线校验两条分支的引用。外部 JSON 仅供预览，实际仿真只开放内置计划。
+
+[Day 8.4 · Planner / Executor](examples/day84.md) 将仿真规划与执行分开。用 `python -m autoeng_agent.mcp_agent "仿真 RC 低通，R=1kΩ，C=1uF" --run-plan --trace` 跳过聊天模型并实际运行 ngspice、生成报告。省略 `--run-plan` 保留模型请求工具的流程。两种方式共用依赖检查和报告核验。
+
+[Day 8.5 · 步骤状态与结果管理](examples/day85.md) 用 `python examples/step_demo.py` 离线观察两组 RC 的状态与理论值。真实仿真加 `--trace` 可查看各步骤的结束状态和恢复标记。步骤结果按 ID 隔离，当前保存在内存中。
+
+[Day 8.6 · 顺序调度与依赖执行](examples/day86.md) 用 `python -m autoeng_agent.rc_batch` 预览内置双 RC 计划，加 `--run --trace` 顺序执行两次 ngspice 仿真、分别保存报告并比较截止频率。默认批次状态保存在内存中。
+
+[Day 8.7 · Asyncio 并发调度](examples/day87.md) 用 `python examples/concurrency_demo.py` 离线观察任务补位与设备名额。用 `python -m autoeng_agent.rc_batch --run --jobs 2 --trace` 并发执行两组 RC 仿真，默认仍为串行。
+
+[Day 8.8 · 工作流超时与恢复](examples/day88.md) 用 `python -m autoeng_agent.rc_batch --run --checkpoint --step-timeout 60 --workflow-timeout 300 --trace` 保存双 RC 进度。用 `python -m autoeng_agent.rc_batch --run --resume ID --trace` 复核报告，仅补跑未领取的步骤。结果不确定时拒绝自动重放。
 
 需要修改代码或运行教学示例时，先克隆仓库。两个平台都需要 Python 3.12。离线测试无需 Ollama，实际问答前请启动 Ollama 服务并拉取模型。
 

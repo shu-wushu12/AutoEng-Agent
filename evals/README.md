@@ -103,3 +103,7 @@ LMV358 每微秒输出变化量由语义第二名补回。室温直流失调与�
 这是四种器件上的小规模查表实验。所有题目都包含明确型号，全部答案都能在对应卡片中找到。结果只反映这次运行，不能外推到复杂电路设计、语义检索或真实 PDF。来源链接由程序取自卡片，非模型生成。下一步应加入未收录型号、缺失参数、别名和多器件题，分别评估检索与生成。
 
 [Day 5.9 · SPICE 综合评测与发布核对](spice.md)
+
+## Day 8.9 · 工作流综合评测
+
+从仓库或解压后的源码包根目录运行 `python -m evals.workflow_release`。安装 dev 扩展后可运行离线组。配置 ngspice 后追加 `--live --repeats 3 --output .autoeng-cache/workflow-results.json`。评测使用临时目录，退出后不保留测量文件。失败用例产生非零退出码。详见[实验说明](../examples/day89.md)和[本地对照数据](workflow-baseline.json)。

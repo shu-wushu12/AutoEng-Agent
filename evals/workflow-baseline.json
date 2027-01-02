@@ -1,0 +1,97 @@
+{
+  "live": true,
+  "passed": 15,
+  "total": 15,
+  "median_ms": {
+    "1": 2657,
+    "2": 1400
+  },
+  "cases": [
+    {
+      "case": "plan",
+      "passed": true
+    },
+    {
+      "case": "single",
+      "passed": true
+    },
+    {
+      "case": "refill",
+      "passed": true,
+      "order": [
+        "rc_b",
+        "child",
+        "rc_a"
+      ]
+    },
+    {
+      "case": "branch_failure",
+      "passed": true,
+      "outcome": "partial"
+    },
+    {
+      "case": "step_timeout",
+      "passed": true,
+      "outcome": "partial"
+    },
+    {
+      "case": "workflow_timeout",
+      "passed": true,
+      "outcome": "failed"
+    },
+    {
+      "case": "unknown_blocked",
+      "passed": true
+    },
+    {
+      "case": "jobs_1_1",
+      "passed": true,
+      "elapsed_ms": 2825,
+      "dispatches": 2
+    },
+    {
+      "case": "jobs_2_1",
+      "passed": true,
+      "elapsed_ms": 1457,
+      "dispatches": 2
+    },
+    {
+      "case": "jobs_2_2",
+      "passed": true,
+      "elapsed_ms": 1394,
+      "dispatches": 2
+    },
+    {
+      "case": "jobs_1_2",
+      "passed": true,
+      "elapsed_ms": 2657,
+      "dispatches": 2
+    },
+    {
+      "case": "jobs_1_3",
+      "passed": true,
+      "elapsed_ms": 2656,
+      "dispatches": 2
+    },
+    {
+      "case": "jobs_2_3",
+      "passed": true,
+      "elapsed_ms": 1400,
+      "dispatches": 2
+    },
+    {
+      "case": "resume",
+      "passed": true,
+      "cumulative_dispatches": [
+        1,
+        2,
+        2
+      ]
+    },
+    {
+      "case": "lost_reply",
+      "passed": true,
+      "dispatches": 2
+    }
+  ]
+}

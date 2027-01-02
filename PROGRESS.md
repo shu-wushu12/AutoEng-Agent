@@ -338,3 +338,65 @@
 - [x] 独立环境首次验证发现三项 MCP 仿真测试依赖开发环境的 ngspice.txt。仅在这三项显式选择的实机用例中恢复 AUTOENG_NGSPICE，保持其他测试的配置隔离。
 - [x] 首轮 CI 的 Ubuntu 通过，Windows 在隔离模式下使用 CP1252 打印中文帮助失败。在工作流的隔离命令显式指定 UTF-8。
 - 发布流程见 [Test and build](https://github.com/shu-wushu12/AutoEng-Agent/actions/workflows/tests.yml) 和 [v0.5.0](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.5.0)。正式发布时间以 GitHub 为准。
+
+## Day 8.1 · Workflow 工作流与任务规划基础
+
+- [x] 基于已发布的 v0.5.0（348499c），新增 [离线预览](src/autoeng_agent/workflow.py) 和 [动手实验](examples/day81.md)。固定 LM358B 工况三步、RC 低通一步。预览不启动模型、MCP 或仿真器，不写缓存。
+- [x] MCP 的 Task.needed 根据当前工况、查表证据、理论估算及报告核验状态推进，和预览共用步骤定义。沿用原有工具参数检查、故障处理和 Day 7 检查点，不新增数据库表。
+- [x] 新增 15 项测试。工作流和 MCP Loop 合计 65 项通过，启用 ngspice 的全量测试 627 项通过。模型提前请求仿真的模拟实验产生四次请求、两次外部分发，只有一次 SPICE 调用。
+- [x] 默认 Ollama 在第六个案例遇到嵌入请求超时，中止该轮。独立端口使用同一本地模型复测 MCP 10/10，工具请求 16/16。正常、只读重试、SPICE 离线分别分发 2、3、1 次。跨进程恢复实验通过，测量 142.248 kHz，重复提交复用原报告。
+- [x] Day 8.2 学习有向图与 DAG，从最后一步同时需要手册证据和估算结果开始绘制依赖关系。
+
+## Day 8.2 · Python 图数据结构与 DAG
+
+- [x] [依赖图](src/autoeng_agent/dag.py)、[离线分支示例](examples/dag_demo.py) 与 [手算实验](examples/day82.md)。按输出名建图，goal 为外部输入，Kahn 算法检测环并给出拓扑分层。预览和 Task.needed 使用同一套图逻辑，实际工具仍串行调用。
+- [x] 新增 17 项测试，专项 82 项、启用 ngspice 全量 644 项通过。覆盖全部六种 LM358B 声明顺序、分支、错误输入、环和 1500 节点长链。独立 Ollama 服务实测 RC、LM358B 均通过，跨进程恢复只分发一次 SPICE，测得 142.248 kHz，重复请求复用报告。
+- [x] Day 8.3 结构化任务计划与依赖关系，讨论步骤标识、输入引用与计划校验。
+
+## Day 8.3 · 结构化任务计划与依赖关系
+
+- [x] [计划模块](src/autoeng_agent/plan.py)、[双分支示例](examples/day83.json) 和 [实验教程](examples/day83.md)。JSON 格式 v1 用 step_id 定位步骤，from_step 引用产物，depends_on 只增加顺序约束。检查字段、参数、引用类型、手册来源和 DAG。
+- [x] 内置单工况验证按计划选择工具和解析上游结果。导入的 JSON 仅支持离线检查和预览。未增加数据库表，未开启多分支仿真。
+- [x] 新增 39 项测试，计划、图、工作流、MCP Loop 与恢复专项共 156 项通过，启用 ngspice 的全量 683 项通过。独立 Ollama 端口实测 RC 与 LM358B 成功，跨进程恢复只分发一次 SPICE，测量 142.248 kHz，重复提交复用原报告。
+- [x] Day 8.4 Planner / Executor 架构，明确计划生成、校验、执行和结果归属的边界。
+
+## Day 8.4 · Planner / Executor 架构
+
+- [x] [规则式规划器](src/autoeng_agent/plan.py) 绑定目标和内置计划。[执行器](src/autoeng_agent/core/executor.py) 负责服务归属、就绪步骤、参数和证据检查、分发、报告核验与恢复。[实验教程](examples/day84.md) 对照模型请求和 `--run-plan`。外部 JSON 仍仅预览，无数据库迁移。
+- [x] 新增 9 项测试，启用 ngspice 全量 692 项通过。独立 Ollama 端口实测默认模式与直接执行均成功，RC 为 159.15814 Hz，LM358B 理论 120 kHz、仿真 142.248 kHz。跨进程恢复两次运行合计查表、仿真各一次，重复提交复用原报告。
+- [x] Day 8.5 学习按步骤 ID 管理执行状态和结果，解决多分支下同类产物的隔离问题。
+
+## Day 8.5 · Step 执行状态与结果管理
+
+- [x] [StepRun](src/autoeng_agent/core/step_run.py) 按步骤 ID 管理 pending、running、succeeded、failed、skipped 与独立结果快照。执行器只向下游传递已成功的产物，取消或核验失败时阻止重放，失败只沿依赖关系传播。
+- [x] [实验教程](examples/day85.md) 和[双 RC 演示](examples/step_demo.py)。模型与自动执行路径均支持 --trace 结束摘要。暂停留下 pending，恢复时重新核验并标记 restored。状态保存在内存中，沿用现有数据库和单工况报告机制。
+- [x] 新增 19 项测试，专项 117 项、启用 ngspice 全量 711 项通过。默认模型和直接执行均通过，LM358B 测得 142.248 kHz，RC 测得 159.15814 Hz。跨进程评测中查表、仿真各分发一次，重复提交复用结果。
+- [x] Day 8.6 实现多就绪步骤调度、分支失败策略与报告目录隔离。
+
+## Day 8.6 · 多步骤任务调度与依赖执行
+
+- [x] [顺序调度器](src/autoeng_agent/core/scheduler.py) 按 DAG 拓扑顺序逐步选择就绪节点，按 ID 注入数据依赖，区分工作流终态。已识别的工具失败只阻断依赖分支，取消和意外异常停止调度。
+- [x] [双 RC 入口](src/autoeng_agent/rc_batch.py) 和[实验教程](examples/day86.md)。内置计划默认预览，--run --trace 实际执行。每个 RC 步骤单独启动 SPICE 服务并绑定独立报告目录。未接入批次持久化或外部计划执行。
+- [x] 新增 15 项测试。启用 ngspice 全量 726 项通过。真实截止频率 159.15814 Hz 和 79.578258 Hz，A/B = 2.00002。注入 A 分支错误后 B 仍实测成功，比较跳过，partial 退出码 2。
+- [x] Day 8.7 实现有界异步并发调度、取消与资源回收。
+
+## Day 8.7 · Asyncio 并发任务调度与资源管理
+
+- [x] [调度器](src/autoeng_agent/core/scheduler.py) 用 max_concurrency 限制活动任务，FIRST_COMPLETED 后重新查询就绪节点。业务失败隔离，取消和程序异常时取消并等待剩余任务。[双 RC 入口](src/autoeng_agent/rc_batch.py) 默认串行，可选 --jobs 2。
+- [x] [教程](examples/day87.md) 与[离线信号量实验](examples/concurrency_demo.py)。串行、并发各三次，批次耗时中位数分别为 2.666、1.391 秒，频率比均为 2.00002。连接后和发出工具请求后分别取消，两次均观察到两个 MCP 进程正常退出，无残留异步任务。
+- [x] 新增 19 项测试，启用 ngspice 全量 745 项通过。步骤仍使用独立服务和报告目录，上限仅在批次内生效。
+- [x] Day 8.8 实现批次总时间预算与取消后的结果核对。
+
+## Day 8.8 · Workflow 超时控制、异常恢复与执行可靠性
+
+- [x] [调度器](src/autoeng_agent/core/scheduler.py) 支持单步超时与共享截止时间，双 RC 默认 60/300 秒。区分外部取消、步骤超时、批次耗尽，修复 MCP 初始化时管道异常掩盖取消的问题。
+- [x] [双 RC 检查点](src/autoeng_agent/rc_checkpoint.py) 和[教程](examples/day88.md)。--checkpoint 启用独立 rc_batches.sqlite3，分发前提交 spice_unknown，核验后保存回包与文件摘要。--resume 只恢复同一计划并复核成功结果，不重放未知步骤。原工程项目数据库未改动。
+- [x] [新增 24 项测试](tests/test_workflow_recovery.py)，启用 ngspice 全量 769 项通过。实测串行总超时后恢复只补跑 B，再次恢复仅比较，A/B = 2.00002。真实报告写出后注入回执丢失，拒绝重放，累计分发 2 次。
+- [x] Day 8.9 建立工作流综合评测，覆盖可靠性、异常隔离、恢复和性能。
+
+## Day 8.9 · Workflow 综合评测、架构审查与 v0.6.0 发布准备
+
+- [x] [综合评测](evals/workflow_release.py)、[实机基线](evals/workflow-baseline.json)、[架构审查和发布检查](examples/day89.md)。离线 7/7，含真实 ngspice 15/15。恢复累计分发 1、2、2，回执丢失后拒绝重放。串行、并发耗时中位数 2657、1400 ms。
+- [x] 修复异步回调吞掉取消后误报成功，新增 4 项回归测试。启用 ngspice 全量 773 项通过。Ollama MCP 10/10，工具请求 16/16，跨进程工程验证查表和 SPICE 各一次。
+- [x] 包版本调整为 0.6.0，接入 CI 离线工作流检查，准备本地候选包。正式发布前须按最终源码重新核对产物。
+- [x] 获得 v0.6.0 发布授权。独立安装环境修正 ngspice 测试路径后 773 项通过。发布流程要求同一提交的 Windows、Ubuntu 检查均通过，附件包含 Wheel、源码包与 SHA256SUMS。详见 [v0.6.0 发布记录](https://github.com/shu-wushu12/AutoEng-Agent/releases/tag/v0.6.0)。

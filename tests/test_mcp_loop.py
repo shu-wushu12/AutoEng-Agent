@@ -122,6 +122,70 @@ def test_handoff_and_messages(lab, tmp_path):
                                  page=6, row=31, sha256="a"*64)})
 
 
+def test_runtime_orders_reversed_step_declarations(lab, tmp_path, monkeypatch):
+    from autoeng_agent.workflow import AMPLIFIER
+
+    monkeypatch.setattr("autoeng_agent.plan.simulation_steps", lambda goal: AMPLIFIER[::-1])
+    answer, _ = run(tmp_path, [SIMULATE, FIND, ESTIMATE, SIMULATE])
+    assert "142.248" in answer
+    lab[1].dispatch.assert_awaited_once()
+    lab[2].dispatch.assert_awaited_once()
+
+
+def test_runtime_resolves_the_declared_step_ids(lab, tmp_path, monkeypatch):
+    from autoeng_agent.plan import Plan
+
+    seen = []
+    resolve = Plan.resolve_inputs
+
+    def observe(plan, step_id, results):
+        inputs = resolve(plan, step_id, results)
+        seen.append((step_id, set(results), set(inputs)))
+        return inputs
+
+    monkeypatch.setattr(Plan, "resolve_inputs", observe)
+    run(tmp_path, [FIND, ESTIMATE, SIMULATE])
+    assert seen == [
+        ("estimate_01", {"lookup_01"}, {"evidence"}),
+        ("simulate_01", {"lookup_01", "estimate_01"}, {"evidence", "estimate"}),
+    ]
+
+
+def test_workflow_distinguishes_model_requests_from_dispatch(lab, tmp_path):
+    from autoeng_agent.workflow import AMPLIFIER
+
+    journal = RunTrace()
+    with patch("autoeng_agent.core.mcp_loop.chat", side_effect=[SIMULATE, FIND, ESTIMATE, SIMULATE]):
+        asyncio.run(run_mcp_agent(DEFAULT, cache=tmp_path, journal=journal))
+    requests = [e["tool"] for e in journal.events if e["event"] == "requested"]
+    dispatches = [(e["service"], e["tool"]) for e in journal.events if e["event"] == "dispatch"]
+    assert requests == [AMP] + [s.tool for s in AMPLIFIER]
+    assert dispatches == [(s.executor, s.tool) for s in AMPLIFIER if s.executor != "host"]
+    assert journal.report_verified
+
+
+def test_workflow_cannot_dispatch_twice_after_success(clients, tmp_path):
+    from autoeng_agent.core.mcp_loop import Task
+    from autoeng_agent.exceptions import ToolArgumentError
+    from autoeng_agent.tools.simulation import parse_experiment
+
+    _, ds, spice = clients
+    router = Router()
+    router.register("datasheet", ds)
+    router.register("spice", spice)
+    task = Task(DEFAULT, parse_experiment(DEFAULT), router, tmp_path)
+
+    async def exercise():
+        for reply in (FIND, ESTIMATE, SIMULATE):
+            await task.step(reply["tool_calls"][0]["function"])
+        assert task.needed is None
+        with pytest.raises(ToolArgumentError, match="禁止重复"):
+            await task.step(SIMULATE["tool_calls"][0]["function"])
+
+    asyncio.run(exercise())
+    spice.dispatch.assert_awaited_once()
+
+
 @pytest.mark.parametrize("bad", [SIMULATE, call(LOOKUP, question="LM358 典型 GBW"), call(CALC),
                                  {"content": "我猜是 100 kHz"}])
 def test_recovery(lab, tmp_path, bad):
@@ -464,3 +528,159 @@ def test_model_timeout(lab, tmp_path):
         with pytest.raises(AgentError, match="模型单轮"):
             run(tmp_path, [])
     lab[1].dispatch.assert_not_awaited()
+
+
+def test_run_plan_cli(lab, tmp_path, capsys):
+    from autoeng_agent.mcp_agent import main
+
+    with patch("autoeng_agent.core.mcp_loop.chat") as chat:
+        main([DEFAULT, "--run-plan", "--trace", "--cache", str(tmp_path)])
+    chat.assert_not_called()
+    output = capsys.readouterr().out
+    assert output.index("lookup_01") < output.index("estimate_01") < output.index("simulate_01")
+    assert "142.248" in output
+    lab[1].dispatch.assert_awaited_once()
+    lab[2].dispatch.assert_awaited_once()
+
+
+@pytest.mark.parametrize("args", [[], ["求功率", "--new-session"], ["查看项目", "--project", "p"]])
+def test_run_plan_requires_explicit_simulation(tmp_path, args):
+    from autoeng_agent.mcp_agent import main
+
+    with pytest.raises(SystemExit) as error:
+        main(["--run-plan", "--cache", str(tmp_path), *args])
+    assert error.value.code == 2
+    assert not (tmp_path / "history.sqlite3").exists()
+
+
+def test_planner_rejects_before_connecting(tmp_path):
+    with patch("autoeng_agent.core.mcp_loop.connect_services") as connect:
+        answer = asyncio.run(run_mcp_agent(DEFAULT.replace("10", "20"), cache=tmp_path, run_plan=True))
+    assert "仅支持" in answer
+    connect.assert_not_called()
+
+
+def test_run_plan_spice_offline(clients, tmp_path):
+    with inject_services(clients, [], "spice"):
+        answer = asyncio.run(run_mcp_agent(DEFAULT, cache=tmp_path, run_plan=True))
+    assert "部分完成" in answer and "120 kHz" in answer
+    clients[2].dispatch.assert_not_awaited()
+
+
+def test_executor_cannot_retry_lost_reply(lab, tmp_path):
+    from autoeng_agent.core.executor import SimulationExecutor
+    from autoeng_agent.exceptions import ToolArgumentError
+    from autoeng_agent.plan import plan_question
+
+    router = Router()
+    router.register("spice", lab[2])
+    lab[2].dispatch.side_effect = MCPTransientError("timeout")
+    executor = SimulationExecutor(plan_question("仿真 RC 低通，R=1kΩ，C=1uF"), router, tmp_path)
+
+    async def exercise():
+        with pytest.raises(MCPTransientError):
+            await executor.run()
+        with pytest.raises(ToolArgumentError, match="禁止重复"):
+            await executor.run()
+
+    asyncio.run(exercise())
+    lab[2].dispatch.assert_awaited_once()
+
+
+@pytest.fixture
+def amplifier(clients, tmp_path):
+    from autoeng_agent.core.executor import SimulationExecutor
+    from autoeng_agent.plan import plan_question
+
+    router = Router()
+    router.register("datasheet", clients[1])
+    router.register("spice", clients[2])
+    return SimulationExecutor(plan_question(DEFAULT), router, tmp_path)
+
+
+def test_step_invalid_requests_stay_pending(amplifier, clients):
+    from autoeng_agent.exceptions import ToolArgumentError
+
+    async def exercise():
+        for bad in [SIMULATE, call(LOOKUP, question="wrong")]:
+            with pytest.raises(ToolArgumentError):
+                await amplifier.step(bad["tool_calls"][0]["function"])
+            assert amplifier.steps.record("lookup_01").status == "pending"
+        clients[1].dispatch.assert_not_awaited()
+        await amplifier.run()
+
+    asyncio.run(exercise())
+    results = amplifier.plan_results()
+    assert results["lookup_01"]["value"] == "1.2"
+    assert results["estimate_01"]["bandwidth_hz"] == 120000
+    assert results["simulate_01"]["ngspice_hz"] == 142248
+    assert results["simulate_01"]["files"]["csv"].endswith("sweep.csv")
+
+
+def test_step_insufficient_blocks_both_dependents(amplifier, clients):
+    clients[1].dispatch.return_value = {"datasheet": {"status": "insufficient", "reason": "资料不足"}}
+    asyncio.run(amplifier.run())
+    assert amplifier.status == "insufficient"
+    assert [amplifier.steps.record(s.step_id).status for s in amplifier.plan.steps] == [
+        "failed", "skipped", "skipped"]
+    assert not amplifier.plan_results()
+    clients[2].dispatch.assert_not_awaited()
+
+
+@pytest.mark.parametrize("failure", ["lost", "mismatch", "missing_file"])
+def test_step_unverified_report_is_not_a_result(amplifier, clients, failure):
+    from pathlib import Path
+
+    data = clients[2].dispatch.return_value
+    if failure == "lost":
+        clients[2].dispatch.side_effect = ToolExecutionError("timeout")
+        assert "未自动重放" in asyncio.run(amplifier.run())
+        assert amplifier.steps.record("simulate_01").reason == "spice_unknown"
+    else:
+        if failure == "mismatch":
+            data["ngspice_hz"] = 100
+        else:
+            Path(data["files"]["csv"]).unlink()
+        with pytest.raises(AgentError):
+            asyncio.run(amplifier.run())
+    assert amplifier.steps.record("simulate_01").status == "failed"
+    assert set(amplifier.plan_results()) == {"lookup_01", "estimate_01"}
+    assert amplifier.planned_step() is None
+    assert not amplifier.router.journal.report_verified
+    clients[2].dispatch.assert_awaited_once()
+
+
+def test_step_running_then_cancelled(amplifier, clients):
+    from autoeng_agent.exceptions import ToolArgumentError
+
+    async def exercise():
+        entered = asyncio.Event()
+
+        async def wait_for_reply(*args, **kwargs):
+            entered.set()
+            await asyncio.Future()
+
+        clients[2].dispatch.side_effect = wait_for_reply
+        task = asyncio.create_task(amplifier.run())
+        await asyncio.wait_for(entered.wait(), timeout=2)
+        assert amplifier.steps.record("simulate_01").status == "running"
+        with pytest.raises(ToolArgumentError):
+            await amplifier.run()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(exercise())
+    assert amplifier.steps.record("simulate_01").status == "failed"
+    assert amplifier.steps.record("simulate_01").reason == "CancelledError"
+    assert "simulate_01" not in amplifier.plan_results()
+    clients[2].dispatch.assert_awaited_once()
+
+
+def test_step_model_mode_offline_trace(clients, tmp_path):
+    lines = []
+    with inject_services(clients, [], "spice"), patch("autoeng_agent.core.mcp_loop.chat",
+                                                      side_effect=[FIND, ESTIMATE]):
+        asyncio.run(run_mcp_agent(DEFAULT, cache=tmp_path, trace=lines.append))
+    assert lines[-3:] == ["步骤状态 lookup_01 → succeeded", "步骤状态 estimate_01 → succeeded",
+                          "步骤状态 simulate_01 → skipped (spice_offline)"]

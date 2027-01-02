@@ -42,6 +42,8 @@ jobs:
           wheels=(dist/*.whl)
           python -m pip install "${wheels[0]}"
           python -I -c "from autoeng_agent import run_agent; from importlib.metadata import version; print(version('autoeng-agent'))"
+          python -I -X utf8 -m autoeng_agent.workflow --dag
+          python -I -X utf8 -m autoeng_agent.plan --load examples/day83.json
           python -I -X utf8 -m autoeng_agent.projects --help
           python -I -X utf8 -m autoeng_agent.history --help
           python -I -X utf8 -m autoeng_agent.checkpoints --help
@@ -56,6 +58,11 @@ jobs:
           python -m pip check
           python -I -X utf8 -m autoeng_agent.datasheet_agent --help
           python -I -X utf8 -m autoeng_agent.mcp_agent --help
+
+      - name: Verify workflow scheduling and recovery offline
+        run: |
+          python -I -X utf8 -m autoeng_agent.rc_batch
+          python -X utf8 -m evals.workflow_release
 
       - name: Run offline tests
         run: python -m pytest -q

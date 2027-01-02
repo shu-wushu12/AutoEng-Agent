@@ -5,7 +5,7 @@ import asyncio
 import sqlite3
 from pathlib import Path
 
-from .core.mcp_loop import DEFAULT, run_mcp_agent
+from .core.mcp_loop import DEFAULT, run_mcp_agent, validate_plan_request
 from .core.reliability import Policy, RunTrace
 from .exceptions import AutoEngError
 from .sessions import DEFAULT_BUDGET, new_session
@@ -15,6 +15,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("question", nargs="?")
     parser.add_argument("--cache", type=Path, default=Path.cwd() / ".autoeng-cache")
+    parser.add_argument("--run-plan", action="store_true", help="直接执行内置仿真计划，跳过聊天模型，会生成报告")
     parser.add_argument("--trace", action="store_true")
     parser.add_argument("--jsonl", action="store_true", help="在缓存的 traces 目录记录结构化事件")
     parser.add_argument("--sqlite", action="store_true", help="将运行轨迹写入缓存目录的 history.sqlite3")
@@ -31,6 +32,11 @@ def main(argv=None):
     parser.add_argument("--task-timeout", type=float, default=Policy.task_timeout)
     parser.add_argument("--read-retries", type=int, default=Policy.read_retries)
     args = parser.parse_args(argv)
+    if args.run_plan:
+        try:
+            validate_plan_request(args.question, args.project, args.resume)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.request_id is not None and (args.new_session or args.session is not None or args.resume is not None
                                         or not args.project or (args.question or "").strip() != "验证项目"):
         parser.error("--request-id 仅用于独立验证项目，不能与恢复或会话混用")
@@ -58,7 +64,7 @@ def main(argv=None):
         if args.session is not None:
             print(f"会话 ID {args.session}（本地明文保存问答）", flush=True)
         print(asyncio.run(run_mcp_agent(args.question, cache=args.cache, trace=print if args.trace else None,
-                                        policy=policy, journal=journal, sqlite=args.sqlite,
+                                        policy=policy, journal=journal, sqlite=args.sqlite, run_plan=args.run_plan,
                                         session_id=args.session, history_tokens=args.history_tokens,
                                         project_id=args.project, checkpoint=args.checkpoint,
                                         pause_after=args.pause_after, resume=args.resume, request_id=args.request_id)))

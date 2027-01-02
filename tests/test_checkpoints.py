@@ -32,7 +32,7 @@ def lab(tmp_path, monkeypatch):
                unit="MHz", typ="1.2", defaults="25°C", notes="", document="SLOS068AB", source="local",
                sha256="a"*64, page=6, section="5.5", row=31, bbox=[1, 2, 3, 4])
     monkeypatch.setattr("autoeng_agent.projects.verified_gbw_row", lambda cache: row)
-    monkeypatch.setattr("autoeng_agent.core.mcp_loop.verified_gbw_row", lambda cache: row)
+    monkeypatch.setattr("autoeng_agent.core.executor.verified_gbw_row", lambda cache: row)
     project = create_project(tmp_path, "测试")
     path = tmp_path / "history.sqlite3"
     chat = Mock(side_effect=[call(LOOKUP, question=GBW_QUERY), call(CALC), call(AMP)])
@@ -408,3 +408,24 @@ def test_idempotency_claim_failure_does_not_dispatch(lab):
         assert db.execute("SELECT count(*) FROM runs").fetchone() == (0,)
     chat.assert_not_called()
     spice.assert_not_awaited()
+
+
+@pytest.mark.parametrize("pause", ["lookup", "estimate"])
+def test_run_plan_resume_and_reuse(lab, pause):
+    _, path, chat, lookup, spice = lab
+    parent = RunTrace()
+    lines = []
+    submit(lab, journal=parent, pause_after=pause, run_plan=True, trace=lines.append)
+    assert "步骤状态 simulate_01 → pending" in lines
+    lines.clear()
+    spice.assert_not_awaited()
+    child = RunTrace()
+    answer = asyncio.run(run_mcp_agent(None, cache=path.parent, resume=parent.run_id, run_plan=True,
+                                       journal=child, trace=lines.append))
+    assert "步骤状态 lookup_01 → succeeded (restored)" in lines
+    assert ("步骤状态 estimate_01 → succeeded (restored)" in lines) == (pause == "estimate")
+    assert "步骤状态 simulate_01 → succeeded" in lines
+    assert "142.248" in answer and child.run_id in submit(lab, run_plan=True)
+    chat.assert_not_called()
+    lookup.assert_awaited_once()
+    spice.assert_awaited_once()
